@@ -294,7 +294,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel125',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel126',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -497,7 +497,7 @@ function piperReviewCost(s){if(s.mode!=='review') return {};const n=v=>Number(St
  const sk={programmed:'PIPER rebuild (Service 1391 '+(flag?'block 9 total':'block 8')+', rounded)'};return notes.length?{programmed:R,_srck:sk,_ask:{programmed:'Offered: $'+(R/1e6).toFixed(1)+'M. '+notes.join(' ')}}:{programmed:R,_srck:sk};}
 // ---- the facts one record owns: cost, scope basis, primary quantity with its unit, and need date ----
 // A tool fills an empty fact, or updates one it set itself; anything else waits in core.pending for a person to choose.
-const OWN=['programmed','scope','qty','need_date'];const OWNL={programmed:'Programmed cost',scope:'Scope',qty:'Primary quantity',need_date:'Need date',to:'Task order or contract',forecast_finish:'Forecast completion'};
+const OWN=['programmed','scope','qty','need_date'];const OWNL={programmed:'Programmed cost',scope:'Scope',qty:'Primary quantity',need_date:'Need date',to:'Task order or contract',forecast_finish:'Forecast completion',service:'Service'};
 function qtyStr(q,u){const n=Number(String(q).replace(/[^\d.]/g,''));if(!n) return undefined;return n.toLocaleString('en-US')+' '+String(u||'').trim().toUpperCase();}
 function scopeOf(type,text){const t=String(type||'').toLowerCase(),x=String(text||'').toLowerCase();if(/^(new|replace|addition)$/.test(t)) return 'New or replacement construction';if(/^(renovate|repair|modernize|alter|alteration)$/.test(t)) return 'Renovation or repair';if(t&&!/^(status_quo)$/.test(t)) return t.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
  if(/\b(renovat|repair|moderniz|upgrade|rehabilitat|restor|alter)/.test(x)) return 'Renovation or repair';if(/\b(replac|new |construct|addition|build)/.test(x)) return 'New or replacement construction';return undefined;}
@@ -570,7 +570,7 @@ function paulaOut(St,pa){let ch=false;(pa.projects||[]).forEach(pp=>{if(pp.sampl
 // ---- public helpers ----
 window.MS={propose:(id,k,v,src,note)=>{const s=loadStore();let p=s.projects[id];
   // a project PAULA holds but the record has not seen yet joins the record with PAULA's values, so the proposal has somewhere to wait
-  if(!p){try{const pa=JSON.parse(ls.getItem('paula_project')||'null');const pp=pa&&(pa.projects||[]).find(x=>x.id===id&&has(x.name)&&(!x.sample||(window.CorbelPF&&CorbelPF.cur())));if(pp){p=s.projects[id]={id,core:{},tools:{},created:today()};const o={};PAULA_F.forEach(f=>o[f]=pp[f]);mergeCore(p.core,o,'PAULA',true);}}catch(e){}}if(!p||!(OWN.includes(k)||k==='to'||k==='forecast_finish')||!has(v)) return false;const c=p.core;if(ownEq(k,c[k],v)) return false;const r=ownSet(c,k,v,src,false,src,note||(src+' differs from the record'));if(r) saveStore(s);return r;},store:()=>loadStore(),active:()=>{const s=loadStore();return s.projects[s.active]||null;},has:id=>!!loadStore().projects[id],OWN,OWNL,ownEq,
+  if(!p){try{const pa=JSON.parse(ls.getItem('paula_project')||'null');const pp=pa&&(pa.projects||[]).find(x=>x.id===id&&has(x.name)&&(!x.sample||(window.CorbelPF&&CorbelPF.cur())));if(pp){p=s.projects[id]={id,core:{},tools:{},created:today()};const o={};PAULA_F.forEach(f=>o[f]=pp[f]);mergeCore(p.core,o,'PAULA',true);}}catch(e){}}if(!p||!(OWN.includes(k)||k==='to'||k==='forecast_finish'||k==='service')||!has(v)) return false;const c=p.core;if(ownEq(k,c[k],v)) return false;const r=ownSet(c,k,v,src,false,src,note||(src+' differs from the record'));if(r) saveStore(s);return r;},store:()=>loadStore(),active:()=>{const s=loadStore();return s.projects[s.active]||null;},has:id=>!!loadStore().projects[id],OWN,OWNL,ownEq,
  pending:id=>{const s=loadStore();const p=s.projects[id||s.active];return p?(p.core.pending||[]).filter(x=>!ownEq(x.k,p.core[x.k],x.v)).map(x=>({...x,cur:p.core[x.k],curSrc:(p.core.facts||{})[x.k]?.src||''})):[];},
  facts:id=>{const s=loadStore();const p=s.projects[id||s.active];return p?OWN.map(k=>({k,label:OWNL[k],v:p.core[k],src:(p.core.facts||{})[k]?.src||''})):[];},
  resolve:(id,k,src,use)=>{const s=loadStore();const p=s.projects[id||s.active];if(!p) return false;const c=p.core;const i=(c.pending||[]).findIndex(x=>x.k===k&&x.src===src);if(i<0) return false;const it=c.pending[i];c.pending.splice(i,1);
