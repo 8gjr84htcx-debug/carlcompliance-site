@@ -294,7 +294,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel126',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel127',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -2164,7 +2164,7 @@ async function impAI(){if(!aiOn()) return alert('Sign in again (Face ID) to add 
 // ---- apply to the portfolio ----
 function impApply(){const L=IMP.items.filter(it=>it.sel);if(!L.length) return alert('Tick at least one row.');const bad=L.filter(it=>IMF.some(([k])=>it.F[k]&&it.F[k].how==='dispute')||IMKEY.some(k=>!it.F[k]||!it.F[k].v)&&it.kind==='1391'||(lineClash(it)&&!it.lineUse));
  if(bad.length&&!confirm(bad.length+' ticked row'+(bad.length>1?'s have':' has')+' a reader disagreement or a missing key field. Add '+(bad.length>1?'them':'it')+' anyway?')) return;
- let a=0,u=0,pd=0,sk=0;const today_=today();const ID=window.CorbelID;
+ let a=0,u=0,pd=0,sk=0;const today_=today();const ID=window.CorbelID;const svcQ=[];
  L.sort((x,y)=>(x.kind==='table')-(y.kind==='table')||N(digI(x.F.fy.v))-N(digI(y.F.fy.v)));const made={};IMP.items.forEach(x=>{const bn=pKey(x.F.number.v,x.F.installation.v);if(x.pid&&bn) made[bn]=x.pid;});let nz=0;
  L.forEach(it=>{if(!digI(it.F.cost.v)&&!digI(it.F.fy.v)){it.done='Nothing added – no amount on this page';it.sel=false;nz++;return;}
   {const bn=pKey(it.F.number.v,it.F.installation.v);if(!it.match&&bn&&made[bn]&&P.projects.some(x=>x.id===made[bn])) it.match=made[bn];}if(it.twin&&!it.match){const t=IMP.items.find(x=>x.id===it.twin);if(t&&t.pid) it.match=t.pid;}
@@ -2194,14 +2194,16 @@ function impApply(){const L=IMP.items.filter(it=>it.sel);if(!L.length) return al
    if(au&&it.sec!=='hn'&&!p.funds.some(l=>l.stage==='authreq'&&N(l.fy)===fy&&(!(bn&&l.bnum)||l.bnum===bn))) p.funds.push({id:uid(),fy,src:lsrc,stage:'authreq',amt:au,from:pg('cost'),...(bn?{bnum:bn}:{})});}
   if(isNew) p.prog_status='pb';
   // the book's Service differs from the record: it waits in the project's Settle box until the user chooses
-  if(!isNew&&ID&&F.component&&F.component.dsvc&&v('component')&&p.service&&ID.svc(v('component'))!==ID.svc(p.service)&&window.MS&&MS.propose){const fyb=digI(v('fy'));const src='Budget book (FY'+(fyb?String(fyb).slice(-2):'?')+' p.'+(F.component.page||it.pages[0])+')';if(MS.propose(p.id,'service',ID.svc(v('component')),src,'Service: record '+p.service+'; '+src.toLowerCase().replace(/^budget/,'budget')+' says '+ID.svc(v('component')))) it.svcAsk=true;}
+  if(!isNew&&ID&&F.component&&F.component.dsvc&&v('component')&&p.service&&ID.svc(v('component'))!==ID.svc(p.service)&&window.MS&&MS.propose){const fyb=digI(v('fy'));const src='Budget book (FY'+(fyb?String(fyb).slice(-2):'?')+' p.'+(F.component.page||it.pages[0])+')';if(!svcQ.some(q=>q.id===p.id)) svcQ.push({id:p.id,it,v:ID.svc(v('component')),src,note:'Service: record '+p.service+'; '+src.toLowerCase()+' says '+ID.svc(v('component'))});}
   if(v('dpct')!==''&&!dPct(p)){p.gates={...(p.gates||{})};const g=p.gates.design||{};if(g.pct===undefined) p.gates.design={...g,pct:N(v('dpct')),date:g.date||(v('d35')?v('d35')+'-01':''),src:pg('dpct')};}
   if(it.pdi){p.posture={...(p.posture||{}),pdi:true};pd++;}
   p.docsrc=(p.docsrc||[]).concat([{file:it.file,pages:it.pages,read:today_,fields:Object.fromEntries(IMF.filter(([k])=>F[k]&&F[k].v).map(([k])=>[k,{v:F[k].v,how:F[k].how,page:F[k].page}]))}]).slice(-6);
   it.done=(isNew?'Added':'Updated')+(it.kept?' – '+it.kept:'');it.pid=p.id;{const bn=pKey(v('number'),v('installation'));if(bn) made[bn]=p.id;}isNew?a++:u++;it.sel=false;});
- log('Projects added from budget documents',a+' added, '+u+' updated'+(pd?', '+pd+' marked PDI':'')+(sk?', '+sk+' PDI row'+(sk>1?'s':'')+' not added (no matching project)':'')+(nz?', '+nz+' row'+(nz>1?'s':'')+' with no amount':''));save();renderSteps();vImp();}
+ log('Projects added from budget documents',a+' added, '+u+' updated'+(pd?', '+pd+' marked PDI':'')+(sk?', '+sk+' PDI row'+(sk>1?'s':'')+' not added (no matching project)':'')+(nz?', '+nz+' row'+(nz>1?'s':'')+' with no amount':''));save();
+ // after the save has been written (it waits 300 ms), so a project added earlier in this upload is on the shared record too; one Service question per project
+ renderSteps();vImp();if(svcQ.length&&window.MS) setTimeout(()=>{svcQ.forEach(q=>{if(MS.propose(q.id,'service',q.v,q.src,q.note)) q.it.svcAsk=true;});if(VIEW==='imp') vImp();},500);}
 // ---- outputs ----
-const HOW={to:'First reader only – the second reading took too long; check it',agree:'Both readers agree',a:'Layout reader only (AI reading not on the page)',b:'AI reader only',one:'One reader (sign in for the second)',arb:'Settled by the arbiter',dispute:'Readers disagree',you:'Set by the reviewer','':''};
+const HOW={to:'First reader only – the second reading took too long; check it',agree:'Both readers agree',a:'Layout reader only (AI reading not on the page)',b:'AI reader only',one:'One reader (sign in for the second)',arb:'Settled by the arbiter',dispute:'Readers disagree',inst:'Installation settled: same name, town or state added',you:'Set by the reviewer','':''};
 function impBook(){const I=IMP.items;const mt=it=>it.done?it.done+' '+((P.projects.find(p=>p.id===it.pid)||{}).name||''):it.twin?'Same project as the 1391 “'+((IMP.items.find(x=>x.id===it.twin)||{F:{title:{}}}).F.title.v||'')+'” in this upload':it.match?'Matches '+((P.projects.find(p=>p.id===it.match)||{}).name||''):(it.cands||[]).length>1?'Several possible matches':'New';
  return [{name:'Projects',rows:[['Project','Number','Installation','Component','FY','Program element','Category code','Cost ($000)','Design %','35% design','Design complete','PDI','Match','Fields needing a check','File','Pages']].concat(I.map(it=>{const v=k=>it.F[k]?it.F[k].v:'';const amt=N(digI(v('cost')))*(it.unit==='millions'?1000:1);return [v('title'),v('number'),v('installation'),v('component'),v('fy')?N(v('fy')):'',v('pe'),v('catcode'),amt||'',v('dpct')!==''?N(v('dpct')):'',v('d35'),v('dc'),it.pdi?'Yes':'',mt(it),IMF.filter(([k])=>it.F[k]&&['dispute','b','one','to'].includes(it.F[k].how)).map(f=>f[1]).join(', '),it.file,it.pages.join(', ')];}))},
   {name:'Findings',rows:[['Project','Severity','Finding','Source']].concat(I.flatMap(it=>itemFindings(it).map(f=>[it.F.title.v||'(no title)',{bad:'Fix',warn:'Check',info:'Note'}[f[0]],f[1],f[2]])))},
