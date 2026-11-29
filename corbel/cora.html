@@ -167,7 +167,7 @@
 (function(){
  if(window.CorbelID) return;
  function svc(s){var t=String(s==null?'':s).toLowerCase().trim();if(!t) return '';
-  return /^don$|department of the navy/.test(t)?'Navy':/marine|^usmc$/.test(t)?'Marine Corps':/navy|naval/.test(t)?'Navy':/army/.test(t)?'Army':/space\s*force|^ussf$/.test(t)?'Space Force':/air\s*force|^af$|^usaf$|^daf$/.test(t)?'Air Force':/health|^dha$/.test(t)?'DHA':/defense|^dod$|^dla$|socom|^mda$|wide/.test(t)?'Defense-Wide':String(s).trim();}
+  return /^don$|department of the navy/.test(t)?'Navy':/marine|^usmc$/.test(t)?'Marine Corps':/^arng$|^usar$|army national guard|army reserve/.test(t)?'Army':/^ang$|^afr$|air national guard|air force reserve/.test(t)?'Air Force':/navy|naval/.test(t)?'Navy':/army/.test(t)?'Army':/space\s*force|^ussf$/.test(t)?'Space Force':/air\s*force|^af$|^usaf$|^daf$/.test(t)?'Air Force':/health|^dha$/.test(t)?'DHA':/defense|^dod$|^dla$|socom|^mda$|wide/.test(t)?'Defense-Wide':String(s).trim();}
  // Canonical installation names, with the ways budget books, 1391s and people write them.
  var INST=[
   ['Andersen AFB, Guam',/\bandersen\b|\baafb\b|\bnsa andersen\b|\bandy south\b/],
@@ -303,7 +303,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel131',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel132',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -419,6 +419,11 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
  window.CorbelIssues={used:used,open:openPanel,log:openLog,load:load,build:BUILD,snapshot:snapshot,_errs:ERRS};
 })();
 </script>
+
+
+
+
+
 
 
 

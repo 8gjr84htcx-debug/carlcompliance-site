@@ -167,7 +167,7 @@
 (function(){
  if(window.CorbelID) return;
  function svc(s){var t=String(s==null?'':s).toLowerCase().trim();if(!t) return '';
-  return /^don$|department of the navy/.test(t)?'Navy':/marine|^usmc$/.test(t)?'Marine Corps':/navy|naval/.test(t)?'Navy':/army/.test(t)?'Army':/space\s*force|^ussf$/.test(t)?'Space Force':/air\s*force|^af$|^usaf$|^daf$/.test(t)?'Air Force':/health|^dha$/.test(t)?'DHA':/defense|^dod$|^dla$|socom|^mda$|wide/.test(t)?'Defense-Wide':String(s).trim();}
+  return /^don$|department of the navy/.test(t)?'Navy':/marine|^usmc$/.test(t)?'Marine Corps':/^arng$|^usar$|army national guard|army reserve/.test(t)?'Army':/^ang$|^afr$|air national guard|air force reserve/.test(t)?'Air Force':/navy|naval/.test(t)?'Navy':/army/.test(t)?'Army':/space\s*force|^ussf$/.test(t)?'Space Force':/air\s*force|^af$|^usaf$|^daf$/.test(t)?'Air Force':/health|^dha$/.test(t)?'DHA':/defense|^dod$|^dla$|socom|^mda$|wide/.test(t)?'Defense-Wide':String(s).trim();}
  // Canonical installation names, with the ways budget books, 1391s and people write them.
  var INST=[
   ['Andersen AFB, Guam',/\bandersen\b|\baafb\b|\bnsa andersen\b|\bandy south\b/],
@@ -303,7 +303,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel131',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel132',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1038,7 +1038,11 @@ function veraRisks(p){return veraAll().filter(({f})=>f.pid===p.id&&vOpen(f)&&['c
 function veraCap(ids){const F=veraAll().filter(({f})=>vOpen(f)&&ids.includes(f.pid));if(!F.length) return null;const pr=F.filter(({f})=>vEff(f)==='problem').length,co=F.filter(({f})=>vEff(f)==='concern').length;const asof=F.map(({a})=>a.asof||'').sort().pop();
  return {pr,co,t:'Assessment: '+pr+' problem'+(pr===1?'':'s')+', '+co+' concern'+(co===1?'':'s')+(asof?' (as of '+fd(asof)+')':'')};}
 function openRisks(p){const vr=veraRisks(p);return window.CorbelOpenRisks(vr.length?Object.assign({},p,{risks:(p.risks||[]).concat(vr)}):p);}
-function health(p,asOf){let NOPUB=0;const T=P.t,parts=[];const now=asOf||today();const add=(dim,l,r)=>parts.push({dim,l,r});
+// Health is pure for a given record and moment, but the prioritization screen asks for it thousands of times (its stability check reranks 300 times).
+let HMEMO=null;function health(p,asOf){if(asOf||!HMEMO) return healthRaw(p,asOf);let h=HMEMO.get(p);if(!h){h=healthRaw(p);HMEMO.set(p,h);}return h;}
+// Inside a ranking run nothing is edited, so health and criterion scores are worked out once per project; outside one, every call reads the record as it is now.
+function memoRun(f){if(HMEMO) return f();HMEMO=new Map();PSMEMO=new Map();try{return f();}finally{HMEMO=null;PSMEMO=null;}}
+function healthRaw(p,asOf){let NOPUB=0;const T=P.t,parts=[];const now=asOf||today();const add=(dim,l,r)=>parts.push({dim,l,r});
  const MN=money(p),b=base(p),e=est(p),hasE=MN.cmp,A=authConflict(p)?0:N(p.authorized);
  if(authConflict(p)) add('Legal authority',1,'An authorized amount ('+M(N(p.authorized))+') is recorded but the programming status is '+PROGN(p.prog_status)+'; confirm which is right before anyone briefs it');
  // 1 Legal authority: the estimate against the amount Congress authorized (10 U.S.C. 2853).
@@ -2070,11 +2074,16 @@ function bookTotal(pages){const R=[/MILITARY CONSTRUCTION,\s*ARMY(?:\s+RESERVE|\
  // otherwise their "TOTAL MCA FOR <state> $ auth approp" lines before the first 1391: their sum is the book total
  {const f=pages.findIndex(p=>is1391(p));const seen=new Set();let sum=0,pg=0;pages.slice(0,f>0?f:40).forEach(p=>{for(const m of String(p.t||'').replace(/\s+/g,' ').matchAll(/TOTAL (?:MCA|MCAR|MCNG|MCARNG)\w* FOR ([A-Za-z .,'-]+?) \$ ?(-|[\d,]+) ([\d,]+)/g)){const k=m[1].trim();if(seen.has(k)) continue;seen.add(k);sum+=N(m[3].replace(/,/g,''));pg=pg||p.n;}});if(sum>1000) return {pg,appr:sum,line:'sum of '+seen.size+' state totals'};}
  return null;}
+// An energy-resilience (ERCIP) 1391 is Defense-Wide money, but block 1 names the Service that runs it ("... ENERGY RESILIENCE AND CONSERVATION USMC"): the Service is that one; a defense agency (DoDEA, DIA) stays Defense-Wide. The funding source stays Defense-Wide.
+function ercSvc(F,t){const h=String(t||'').replace(/\s+/g,' ');const i=h.search(/3\.\s*INSTALLATION/i);const b=h.slice(0,i>0?i:400);if(!/ENERGY RESILIENCE AND CONSERVATION/i.test(b)) return;F.ercip={v:'1',how:''};const m=b.match(/\b(USMC|Marine Corps|Navy|Army|Air Force|USAF|Space Force)\b/i);if(m) F.component={...(F.component||{}),v:m[1],how:'ercip'};}
 // DON 1391s print NAVY in block 1 for Marine Corps projects too: a program element ending in M, or a Marine Corps UIC, makes it Marine Corps.
 function donSvc(F,all){const c=SVCN(String(F.component&&F.component.v||''));if(c&&!/^(Navy|Marine Corps)$/.test(c)) return;const pe=String(F.pe&&F.pe.v||'').trim();const u=(String(all||'').match(/UIC\s*:?\s*([MN])\d{4,5}/i)||[])[1]||'';
  const m=/\d{5,7}M$/i.test(pe)||(!/\d{5,7}N$/i.test(pe)&&/^M$/i.test(u));const v=m?'Marine Corps':'Navy';const f=F.component||{};if(c===v){F.component={...f,dsvc:1};return;}F.component={...f,v,how:f.how||'a',page:f.page,dsvc:1,svcWhy:m?'program element '+pe+(u?', UIC '+u:''):''};}
 // The account a book row's request goes to, and the lines a matched project already has for that year and account (authorization requests aside)
-function bookSrc(it,p){return it.sec==='fh'?'FHC':it.sec==='hn'?hnAcct(it.F.installation.v):it.sec==='mand'?'RECON':acctKey({src:'MILCON'},p);}
+// The account is the book's: an energy-resilience 1391 is ERCIP (Defense-Wide) whatever Service runs it; a Guard or Reserve 1391 names its component in block 1 ("ANG", "ARNG", "AIR FORCE ... RESERVE"), and that is its appropriation.
+function gfAcct(it){const h=String(it.text||'').replace(/\s+/g,' ');const i=h.search(/3\.\s*INSTALLATION/i);const b=(h.slice(0,i>0?i:300)+' '+String(it.F.component&&it.F.component.v||'')).toUpperCase();
+ return /AIR NATIONAL GUARD|\bANG\b/.test(b)?'MCON-ANG':/ARMY NATIONAL GUARD|\bARNG\b/.test(b)?'MCON-ARNG':/\bAFR\b|AIR FORCE\b.{0,60}\bRESERVE\b|\bRESERVE\b.{0,60}\bAIR FORCE\b/.test(b)?'MCON-AFR':/ARMY RESERVE|\bUSAR\b|\bARMY\b.{0,60}\bRESERVE\b/.test(b)?'MCON-USAR':/NAVY RESERVE|MARINE CORPS RESERVE|\bNAVY\b.{0,60}\bRESERVE\b/.test(b)?'MCON-NR':'';}
+function bookSrc(it,p){return it.sec==='fh'?'FHC':it.sec==='hn'?hnAcct(it.F.installation.v):it.sec==='mand'?'RECON':it.F&&it.F.ercip?'ERCIP':gfAcct(it)||acctKey({src:'MILCON'},p);}
 function lineMatch(it,p){const fy=N(digI(it.F.fy.v)),bn=numI(it.F.number.v),src=bookSrc(it,p);return (p.funds||[]).filter(l=>N(l.fy)===fy&&acctKey(l,p)===src&&l.stage!=='authreq'&&(!(bn&&l.bnum)||l.bnum===bn));}
 function bookAmt(it){return N(digI(it.F.cost.v))*(it.unit==='millions'?1e6:1e3);}
 // the same stage (appropriation requested) already on record for the year at a different amount: the user picks which to keep
@@ -2144,7 +2153,7 @@ async function impFiles(files,pasted){if(IMP&&IMP.busy) return alert('A reading 
    const G=groups(pages,f.name);const pdi=/Pacific\s+Deterrence\s+Initiative/i.test(pages.slice(0,6).map(p=>p.t).join(' '));
    if(G.length){let i=0;for(const g of G){i++;say('Reading '+f.name+': project '+i+' of '+G.length+(aiOn()?' with two readers':''));const A=readerA(g);let B=null;const loc0=ipLoc(A.o.installation,g.pages[0].t);// only when the first reader found the number and the amount: a filtered row still counts toward the book total
      const skipB=IMP_IP&&['out','alaska','various'].includes(loc0)&&!!A.o.number&&!!digI(A.o.cost);if(skipB) bk.oneR=(bk.oneR||0)+1;if(aiOn()&&!skipB){try{B=await aiRead(g);}catch(e){if(e&&e.timeout){B={o:{},pg:{},to:true};bk.to=(bk.to||0)+1;}}}
-     const F=await settle(g,A,B,say);let sec=donRow(SEC[g.pages[0].n-1],F,g.pages[0].t);if(don) donSvc(F,g.pages.map(p=>p.t).join('\n'));
+     const F=await settle(g,A,B,say);let sec=donRow(SEC[g.pages[0].n-1],F,g.pages[0].t);if(don) donSvc(F,g.pages.map(p=>p.t).join('\n'));ercSvc(F,g.pages[0].t);
      const prog=isProg(F,don,sec);const ip=ipLoc(F.installation.v,g.pages[0].t);const ipOut=IMP_IP&&ip!=='keep';
      const scanPg=[];g.pages.forEach(p=>{if(p.scan) scanPg.push(p.n);});{let n=g.pages[g.pages.length-1].n+1;while(pages[n-1]&&pages[n-1].scan){scanPg.push(n);n++;}}
      IMP.items.push({id:uid(),kind:'1391',scanPg,file:f.name,pages:g.pages.map(p=>p.n),text:g.pages.map(p=>p.t).join('\n'),F,pdi:pdi||/^PDI:/i.test(F.title.v||''),two:!!(B&&!B.to),to:!!(B&&B.to)||IMF.some(([k])=>F[k]&&F[k].how==='to'),unit:'thousands',sel:(!prog||sec==='mand')&&sec!=='fh'&&sec!=='hn'&&!ipOut,prog,sec,ip,ipOut,skipB});}}
@@ -2225,7 +2234,7 @@ function impApply(){const L=IMP.items.filter(it=>it.sel);if(!L.length) return al
    if(rq){if(Math.round(N(rq.amt))===Math.round(amt)){if(!rq.from) rq.from=pg('cost');if(bn&&!rq.bnum) rq.bnum=bn;}
     else if(it.lineUse==='book'){const was=N(rq.amt);rq.amt=amt;rq.from=pg('cost');if(bn) rq.bnum=bn;it.kept='FY'+fy+' request '+M(was)+' replaced with the book’s '+M(amt)+' (your choice).';}
     else it.kept='FY'+fy+' already has a request of '+M(N(rq.amt))+'; the book shows '+M(amt)+' – '+(it.lineUse==='keep'?'kept (your choice).':'kept; no choice was made.');}
-   else{p.funds.push({id:uid(),fy,src:lsrc,stage:'requested',amt,from:pg('cost'),...(bn?{bnum:bn}:{}),...(inc?{note:'Increment '+inc}:{})});
+   else{p.funds.push({id:uid(),fy,src:lsrc,stage:'requested',amt,from:pg('cost'),...(bn?{bnum:bn}:{}),...((inc||F.ercip)?{note:[inc?'Increment '+inc:'',F.ercip?'Funded by Defense-Wide ERCIP':''].filter(Boolean).join('; ')}:{})});
     if(same.length) it.kept='FY'+fy+' '+[...new Set(same.map(l=>STAGES[SI(l.stage)][1].toLowerCase()))].join(' and ')+' line kept; the book’s request added beside it.';}
    const au=N(digI(F.auth&&F.auth.v))*(it.unit==='millions'?1e6:1e3);
    if(au&&it.sec!=='hn'&&!p.funds.some(l=>l.stage==='authreq'&&N(l.fy)===fy&&(!(bn&&l.bnum)||l.bnum===bn))) p.funds.push({id:uid(),fy,src:lsrc,stage:'authreq',amt:au,from:pg('cost'),...(bn?{bnum:bn}:{})});}
@@ -2959,6 +2968,7 @@ const CHECKED=window.CorbelLaw.checked;
 const MCA='MILCON appropriations acts make funds available until 30 Sep of FY+4 (FY25 act, checked '+CHECKED+')';
 // Accounts: key, label, path (us = US appropriation pipeline, hn = host-nation path), years available for obligation (null = not verified), basis
 const ACCTS=[['MCON-A','MILCON, Army','us',5,MCA],['MCON-N','MILCON, Navy and Marine Corps','us',5,MCA],['MCON-AF','MILCON, Air Force','us',5,MCA],['MCON-DW','MILCON, Defense-Wide','us',5,MCA],
+ ['MCON-ARNG','MILCON, Army National Guard','us',5,MCA],['MCON-ANG','MILCON, Air National Guard','us',5,MCA],['MCON-USAR','MILCON, Army Reserve','us',5,MCA],['MCON-NR','MILCON, Navy Reserve','us',5,MCA],['MCON-AFR','MILCON, Air Force Reserve','us',5,MCA],
  ['PD','Planning and design (within a MILCON account)','us',5,MCA],['UMC','Unspecified minor MILCON (within a MILCON account)','us',5,MCA],['ERCIP','Energy Resilience and Conservation Investment Program','us',null,'Availability not verified – assumption'],
  ['FHC','Family Housing Construction','us',null,'Availability not verified – assumption'],['OM','O&M / FSRM','us',1,'One-year O&M funds – assumption; confirm with the comptroller'],['DCIP','Defense Community Infrastructure Program (OLDCC)','us',null,'Availability not verified – assumption'],
  ['DAR','Defense Access Roads','us',null,'Availability not verified – assumption'],['ERC','Exercise-related construction (MILCON, Defense-Wide minor construction, Joint Staff)','us',5,MCA],['IPMCP','INDOPACOM Military Construction Pilot Program fund','us',5,MCA],['SUPP','Supplemental or disaster appropriation','us',null,'Set by the supplemental act'],['RECON','Mandatory (reconciliation)','us',null,'Mandatory funding from a reconciliation act, outside the annual discretionary MILCON appropriation – availability not verified'],
@@ -3077,7 +3087,7 @@ function vFund(){const v=$('#view');const L=filtered();const ys=fyWin(L);const c
  v.querySelectorAll('[data-fp]').forEach(tr=>tr.onclick=()=>{FX=FX===tr.dataset.fp?null:tr.dataset.fp;vFund();});bindFE();
  function t(l,val){return '<div class="tile"><div class="lab">'+l+'</div><div class="val" style="font-size:20px">'+val+'</div></div>';}}
 function fEditor(p){const L=(p.funds&&p.funds.length)?p.funds.map(l=>({...l,src:acctKey(l,p)})):funds(p);return '<div style="background:#f6f8f9;border-radius:8px;padding:10px 12px"><table class="ptable" style="margin:0"><tr><th>FY</th><th>Appropriation or source</th><th>Stage</th><th style="text-align:right">Amount ($)</th><th></th></tr>'+
- L.map((l,i)=>'<tr><td><input data-fe="'+p.id+'|'+i+'|fy" value="'+esc(String(l.fy))+'" style="width:70px"></td><td><select data-fe="'+p.id+'|'+i+'|src">'+ACCTS.map(([k,n])=>'<option value="'+k+'" '+(l.src===k?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></td><td>'+(isHN(l)?'<select data-fe="'+p.id+'|'+i+'|hnst">'+HNSTAGES.map(([k,n])=>'<option value="'+k+'" '+((l.hnst||'proposed')===k?'selected':'')+'>'+n+'</option>').join('')+'</select>':'<select data-fe="'+p.id+'|'+i+'|stage">'+STAGES.map(([k,n])=>'<option value="'+k+'" '+(l.stage===k?'selected':'')+'>'+n+'</option>').join('')+'</select>')+'</td><td><input data-fe="'+p.id+'|'+i+'|amt" value="'+Math.round(N(l.amt))+'" inputmode="numeric" style="width:130px;text-align:right"></td><td><button class="sm" data-fdel="'+p.id+'|'+i+'">Remove</button></td></tr>').join('')+
+ L.map((l,i)=>'<tr><td><input data-fe="'+p.id+'|'+i+'|fy" value="'+esc(String(l.fy))+'" style="width:70px"></td><td><select data-fe="'+p.id+'|'+i+'|src">'+ACCTS.map(([k,n])=>'<option value="'+k+'" '+(l.src===k?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></td><td>'+(isHN(l)?'<select data-fe="'+p.id+'|'+i+'|hnst">'+HNSTAGES.map(([k,n])=>'<option value="'+k+'" '+((l.hnst||'proposed')===k?'selected':'')+'>'+n+'</option>').join('')+'</select>':'<select data-fe="'+p.id+'|'+i+'|stage">'+STAGES.map(([k,n])=>'<option value="'+k+'" '+(l.stage===k?'selected':'')+'>'+n+'</option>').join('')+'</select>')+'</td><td><input data-fe="'+p.id+'|'+i+'|amt" value="'+Math.round(N(l.amt))+'" inputmode="numeric" style="width:130px;text-align:right">'+((l.from||l.note)?'<div class="small">'+esc([l.from,l.note].filter(Boolean).join(' – '))+'</div>':'')+'</td><td><button class="sm" data-fdel="'+p.id+'|'+i+'">Remove</button></td></tr>').join('')+
  '</table><div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="sm go" data-fadd="'+p.id+'">Add a line</button>'+(piperEst(p)&&!(p.funds||[]).length?'<button class="sm" data-fpip="'+p.id+'">Start from the PIPER 1391 ('+M(piperEst(p))+')</button>':'')+'<span class="small">Estimate '+M(est(p)||value(p))+(N(p.authorized)?' · authorized '+M(N(p.authorized)):'')+'. A line moves through the stages as the money does; keep one line per FY and appropriation.</span></div></div>';}
 function ownFunds(p){if(!p.funds||!p.funds.length) p.funds=funds(p).map(l=>({...l,id:uid(),auto:false}));return p.funds;}
 function bindFE(){const P_=id=>P.projects.find(q=>q.id===id);
@@ -3181,7 +3191,7 @@ function gateCheck(p){const W=[],B=[];const e=scenCost(p)||est(p)||value(p);cons
  if(p.authority==='HN'&&us.length) W.push(['Host-nation authority with US funding lines – check the path','Programming tab']);
  if(!p.authority){if(reqOnly(p)) W.push([REQONLY,'Programming tab',1]);else W.push(['No construction authority recorded','Programming tab',plan?1:amtNotPublic(p)?2:0]);}
  GATES.forEach(([k,n])=>{if(n13&&['v1391','pd','design'].includes(k)) return;const g=gateOf(p,k);if(g.st==='blocked') B.push([n+' is blocked'+(g.owner?' ('+g.owner+')':''),'Readiness gate'+(g.src?': '+g.src:'')]);});
- if(!n13){const d=dPct(p);if(d&&d.v<35&&!N(p.award)&&['fydp','pb','authorized','appropriated'].includes(ps)) W.push(['Design at '+d.v+'%, short of the 35% stage normally used to set scope and cost for the budget',D35]);}
+ if(!n13){const d=dPct(p);if(d&&d.v<35&&!N(p.award)&&['fydp','pb','authorized','appropriated'].includes(ps)) W.push([reqOnly(p)?'Budget request only – design at '+d.v+'% at submission, short of 35%':'Design at '+d.v+'%, short of the 35% stage normally used to set scope and cost for the budget',D35]);}
  if(!n13&&['pb','authorized','appropriated'].includes(ps)&&gateOf(p,'v1391').st&&gateOf(p,'v1391').st!=='done') W.push(['1391 not yet validated','Readiness gate']);
  (p.ext||[]).filter(x=>x.status==='risk').forEach(x=>W.push([(EXT.find(t=>t[0]===x.type)||EXT[6])[1]+' at risk'+(x.need?' (needed '+fd(x.need)+')':''),'Outside dependency']));
  if(ps==='requirement') W.push(['Still a requirement – not yet in the POM','Programming status']);
@@ -3236,7 +3246,8 @@ const BASIS={auto:'data',seq:'data',nora:'data',earl:'data',adam:'gov',you:'mgmt
 function prData(p,c){return c==='mission'?adamMission(p):c==='readiness'?adamReadiness(p):c==='condition'?noraCond(p):c==='enabling'?prEnab(p):c==='value'?earlVfm(p):c==='exec'?prExec(p):c==='prog'?prProg(p):c==='fund'?prFund(p):null;}
 let PRMODE='adj';
 function prAdj(p,c){const o=(PR().s[p.id]||{})[c];return o&&o.src==='you'?o:null;}
-function prScore(p,c){if(PRMODE!=='base'){const o=prAdj(p,c);if(o) return o;}return prData(p,c);}
+// A criterion score does not depend on the weights, so inside a ranking run it is worked out once per project, criterion and mode.
+let PSMEMO=null;function prScore(p,c){const k=p.id+'|'+c+'|'+PRMODE;if(PSMEMO&&PSMEMO.has(k)) return PSMEMO.get(k);let o=null;if(PRMODE!=='base') o=prAdj(p,c);if(!o) o=prData(p,c);if(PSMEMO) PSMEMO.set(k,o);return o;}
 function prBasis(p,w){w=w||PR().w;const T=CRIT.reduce((a,[c])=>a+N(w[c]),0)||1;const o={data:0,gov:0,mgmt:0,none:0};CRIT.forEach(([c])=>{const k=N(w[c]);if(!k) return;const s=prScore(p,c);o[s?BASIS[s.src]||'data':'none']+=k/T;});return o;}
 function basisTxt(b){return [['data','measured'],['gov','Government input'],['mgmt','management'],['none','missing']].filter(([k])=>b[k]>.005).map(([k,n])=>Math.round(b[k]*100)+'% '+n).join(' · ');}
 // Score over the criteria that are rated only; unscored criteria are left out, and the range shows what they could do.
@@ -3245,7 +3256,7 @@ function prScored(p){return CRIT.some(([c])=>c!=='exec'&&prScore(p,c));}
 function prTotal(p,w){w=w||PR().w;let a=0,tw=0;CRIT.forEach(([c])=>{const s=prScore(p,c);if(s&&N(w[c])){a+=N(s.v)*N(w[c]);tw+=N(w[c]);}});return tw?a/tw*20:0;}
 function prRange(p,w){w=w||PR().w;const T=CRIT.reduce((a,[c])=>a+N(w[c]),0)||1;let lo=0,hi=0,u=0;CRIT.forEach(([c])=>{const s=prScore(p,c);const k=N(w[c]);if(s){lo+=N(s.v)*k;hi+=N(s.v)*k;}else if(k){lo+=k;hi+=5*k;u++;}});return {lo:lo/T*20,hi:hi/T*20,u};}
 function bKey(){const r=PR();return (r.fy||'all')+(r.acct?'|'+r.acct:'');}
-function prRank(w,mode){const pm=PRMODE;PRMODE=mode||'adj';try{return prRank0(w,mode==='base');}finally{PRMODE=pm;}}
+function prRank(w,mode){const pm=PRMODE;PRMODE=mode||'adj';try{return memoRun(()=>prRank0(w,mode==='base'));}finally{PRMODE=pm;}}
 function prRank0(w,base){const r=PR();const L=prCands().map(p=>{const g=gateCheck(p);return {p,g,blocked:g.cls==='blocked',t:prTotal(p,w),rg:prRange(p,w),c:scenCost(p),must:!base&&!!r.must[p.id]&&g.cls!=='blocked',bs:prBasis(p,w)};});
  // Not ranked yet: more than half the weighted score has no data, so a position in the list would be a guess. Listed after the ranked projects and kept below the line.
  L.forEach(x=>{x.k=x.rg.u?x.rg.lo:x.t;x.nr=!x.blocked&&!x.must&&x.bs.none>.5;});L.sort((a,b)=>(a.blocked-b.blocked)||(a.nr-b.nr)||(b.must-a.must)||(b.k-a.k)||(a.c-b.c));
@@ -3283,7 +3294,8 @@ function workOrder(){const L=prRank();const B=N(PR().budget[bKey()]??PR().budget
 function workCard(){const O=workOrder();if(!O.length) return '';const B=N(PR().budget[bKey()]??PR().budget[PR().fy||'all']);
  return '<div class="panel"><h2>Order of work</h2><p class="lead">'+(B?'The funded projects':'Every eligible project')+' in the order to start them. Prerequisites come before the work that needs them, even when they rank lower or fall below the line; then the project with the least slack to its need date goes first. Latest start is the ADAM need date less the project’s own duration. Decide by is the next budget step still open for the fiscal year it has to be funded in.</p>'+
  '<div style="overflow-x:auto"><table class="ptable" id="woT"><thead><tr><th>Order</th><th>Project</th><th>Rank</th><th>Planned start</th><th>Latest start</th><th>Decide by</th><th>Why here</th></tr></thead><tbody>'+O.map(i=>'<tr'+(i.pre?' style="background:#fdf6e3"':'')+'><td><b>'+i.n+'</b></td><td><b>'+esc(i.p.name)+'</b><div class="small">'+esc([i.p.installation,'FY'+(i.p.fy||'?'),M(prCost(i.p))].join(' · '))+'</div></td><td>'+(i.pre?'<span class="chip" style="background:#fdf1d6;color:#7a5200">Prerequisite</span>'+(i.x?'<div class="small">ranked '+i.x.rank+'</div>':''):i.x?i.x.rank:'–')+'</td><td>'+(i.st?fd(i.st):'–')+'</td><td'+(i.slack!=null&&i.slack<0||(!N(i.p.award)&&i.ls&&i.ls<today())?' style="color:#9b2c2c;font-weight:600"':'')+'>'+(i.ls?fd(i.ls):'–')+(i.du&&i.ls?'<div class="small">'+i.du.m+' mo to build'+(i.du.est?' (assumed)':'')+'</div>':'')+'</td><td'+(i.db.late?' style="color:#9b2c2c"':'')+'>'+esc(i.db.t)+'</td><td class="small">'+esc(i.why.join('; '))+'</td></tr>').join('')+'</tbody></table></div></div>';}
-function prStable(){const r=PR();const B=N(r.budget[bKey()]??r.budget[r.fy||'all']);if(!B) return {};const runs=300,cnt={};let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+function prStable(){return memoRun(prStable0);}
+function prStable0(){const r=PR();const B=N(r.budget[bKey()]??r.budget[r.fy||'all']);if(!B) return {};const runs=300,cnt={};let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
  for(let k=0;k<runs;k++){const w={};CRIT.forEach(([c])=>w[c]=N(r.w[c])*(0.6+0.8*rnd()));prRank(w).forEach(x=>{if(x.above) cnt[x.p.id]=(cnt[x.p.id]||0)+1;});}
  const o={};prCands().forEach(p=>o[p.id]=(cnt[p.id]||0)/runs);return o;}
 function stabTag(f,must){if(must) return '<span class="chip" style="background:#E8EEF3;color:#10303F">Must fund</span>';if(f==null) return '';
