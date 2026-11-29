@@ -32,7 +32,7 @@
    ks.forEach(function(k){s.call(ls,nk(k),j.keys[k]);});return {n:ks.length,saved:j.saved,from:j.portfolio};});}};
  function band(){if(!cur()||document.getElementById('pfband')) return;var d=document.createElement('div');d.id='pfband';
   d.style.cssText='background:#C9A227;color:#10303F;font:600 13px/1.3 "Segoe UI",system-ui,sans-serif;padding:6px 14px;text-align:center;position:relative;z-index:50';
-  d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – projects from the public FY2026 and FY2027 budget books (FY2025–2027 funding), for practice; kept apart from your real projects.':' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
+  d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – Indo-Pacific projects from every Service’s public FY2022 to FY2027 MILCON budget books, for practice; kept apart from your real projects.':' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
   document.body.insertBefore(d,document.body.firstChild);}
  document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a&&cur()&&!a.hasAttribute('data-no-pf')&&!window.__corbelNoPf){var n=a.getAttribute('download')||'';if(n&&n.indexOf('TEST_')!==0) a.setAttribute('download','TEST_'+n);}},true);
  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',band);else band();
@@ -179,6 +179,7 @@
   ['Kadena AB, Okinawa',/\bkadena\b/],
   ['Camp Butler, Okinawa',/\bcamp (s\.? ?d\.? |smedley )?butler\b|\bmcb butler\b/],
   ['Camp Hansen, Okinawa',/\bcamp hansen\b/],
+  ['Camp Fuji (CATC), Japan',/\bcamp fuji\b|\bcombined arms training center\b/],
   ['Camp Schwab, Okinawa',/\bcamp schwab\b/],
   ['Camp Foster, Okinawa',/\bcamp foster\b/],
   ['MCAS Futenma, Okinawa',/\bfutenma\b/],
@@ -189,10 +190,16 @@
   ['Sasebo, Japan',/\bsasebo\b/],
   ['Camp Zama, Japan',/\bcamp zama\b/],
   ['Camp Humphreys, Korea',/\bhumphreys\b/],
+  ['K-16 Air Base, Korea',/\bk-?16\b/],
+  ['Camp Casey, Korea',/\bcamp casey\b/],
   ['Osan AB, Korea',/\bosan\b/],
   ['Kunsan AB, Korea',/\bkunsan\b/],
   ['JB Pearl Harbor-Hickam, Hawaii',/\bpearl harbor\b|\bhickam\b|\bjbphh\b/],
   ['Schofield Barracks, Hawaii',/\bschofield\b/],
+  ['Wheeler Army Airfield, Hawaii',/\bwheeler\b/],
+  ['West Loch Naval Magazine Annex, Hawaii',/\bwest loch\b/],
+  ['Kapolei, Hawaii',/\bkapolei\b/],
+  ['Remote Maui Experimental Site, Maui, Hawaii',/\bremote maui\b|\bmaui experimental\b/],
   ['MCB Hawaii (Kaneohe Bay)',/\bkaneohe\b|\bmcb hawaii\b/],
   ['PMRF Barking Sands, Hawaii',/\bpmrf\b|\bbarking sands\b|\bpacific missile range\b/],
   ['Wake Island',/\bwake island\b|\bwake atoll\b/],
@@ -205,6 +212,8 @@
   ['Diego Garcia',/\bdiego garcia\b/]];
  var KEEP=/^(AFB|AB|NAS|NSA|JB|USAF|USMC|US|DOD|NAVFAC|MCB|MCAS|CNMI|RAAF|PMRF|II|III|IV)$/;
  function tcase(t){t=String(t);if(t!==t.toUpperCase()||!/[A-Z]{3}/.test(t)) return t;return t.split(/(\s+|-|\/|,)/).map(function(w){return KEEP.test(w)?w:/^[A-Z]+$/.test(w)?w[0]+w.slice(1).toLowerCase():w;}).join('');}
+ var CTRY=[['CNMI',/\bcnmi\b|\btinian\b|\bsaipan\b|\brota\b|northern mariana/],['Guam',/\bguam\b|\bmarianas\b|\bandersen\b|\bcamp blaz\b/],['Japan',/\bjapan\b|\bokinawa\b/],['Korea',/\bkorea\b/],['Hawaii',/\bhawaii\b|\bmaui\b|\boahu\b/],['Alaska',/\balaska\b/],['Australia',/\baustralia\b/],['Philippines',/\bphilippines\b/],['Palau',/\bpalau\b/],['FSM',/\bmicronesia\b|\bfsm\b|\byap\b|\bpohnpei\b|\bchuuk\b|\bkosrae\b/],['Marshall Islands',/\bmarshall islands\b|\bkwajalein\b/],['Wake Island',/\bwake (island|atoll)\b/],['BIOT',/\bdiego garcia\b/]];
+ function country(s){var t=(String(s==null?'':s)+' | '+inst(s)).toLowerCase();for(var i=0;i<CTRY.length;i++) if(CTRY[i][1].test(t)) return CTRY[i][0];return '';}
  function inst(s){var raw=String(s==null?'':s).trim();if(!raw) return '';var t=raw.toLowerCase();for(var i=0;i<INST.length;i++) if(INST[i][1].test(t)) return INST[i][0];return tcase(raw);}
  function sameInst(a,b){a=inst(a);b=inst(b);return !!a&&!!b&&a.toLowerCase()===b.toLowerCase();}
  // Project numbers: "P-107", "P107", "AJJY 29-1001" and "AJJY291001" compare equal.
@@ -222,7 +231,7 @@
   /\b(?:UFC|UFS|UFGS|FC|DoDI|DoDD|DoDM|EM|ER|EP|AFI|DAFI|DAFMAN|AFMAN|OPNAVINST|NAVFACINST|ICD|ICS|NFPA|ASTM|ASCE|ACI|IBC|IEEE|ANSI|ASHRAE|UL|MIL-STD|MIL-HDBK|FAR|DFARS|U\.?S\.?C\.?)\s*[A-Z]?\d[\d.\-]*[A-Z]?\b/gi,
   /\b\d-\d{3}-\d{2}[A-Z]{0,2}\b/g,/\b\d{2}\s\d{2}\s\d{2}(?:\.\d{1,2})?\b/g,/\b\d{1,2}\s?U\.?S\.?C\.?\s?\d{3,4}\b/gi];
  function stripRefs(t){t=String(t==null?'':t);REFRE.forEach(function(re){t=t.replace(re,' ');});return t;}
- window.CorbelID={svc:svc,inst:inst,sameInst:sameInst,num:num,numsIn:numsIn,titleSim:titleSim,tcase:tcase,INST:INST,stripRefs:stripRefs};
+ window.CorbelID={svc:svc,inst:inst,country:country,sameInst:sameInst,num:num,numsIn:numsIn,titleSim:titleSim,tcase:tcase,INST:INST,stripRefs:stripRefs};
 })();
 
 // Messages show in the page, not in a browser pop-up: a notice at the top that stays until you close it (Esc or Close). Questions that need a yes or no still ask.
@@ -294,7 +303,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel130',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel131',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;

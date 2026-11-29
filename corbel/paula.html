@@ -32,7 +32,7 @@
    ks.forEach(function(k){s.call(ls,nk(k),j.keys[k]);});return {n:ks.length,saved:j.saved,from:j.portfolio};});}};
  function band(){if(!cur()||document.getElementById('pfband')) return;var d=document.createElement('div');d.id='pfband';
   d.style.cssText='background:#C9A227;color:#10303F;font:600 13px/1.3 "Segoe UI",system-ui,sans-serif;padding:6px 14px;text-align:center;position:relative;z-index:50';
-  d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – projects from the public FY2026 and FY2027 budget books (FY2025–2027 funding), for practice; kept apart from your real projects.':' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
+  d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – Indo-Pacific projects from every Service’s public FY2022 to FY2027 MILCON budget books, for practice; kept apart from your real projects.':' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
   document.body.insertBefore(d,document.body.firstChild);}
  document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a&&cur()&&!a.hasAttribute('data-no-pf')&&!window.__corbelNoPf){var n=a.getAttribute('download')||'';if(n&&n.indexOf('TEST_')!==0) a.setAttribute('download','TEST_'+n);}},true);
  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',band);else band();
@@ -179,6 +179,7 @@
   ['Kadena AB, Okinawa',/\bkadena\b/],
   ['Camp Butler, Okinawa',/\bcamp (s\.? ?d\.? |smedley )?butler\b|\bmcb butler\b/],
   ['Camp Hansen, Okinawa',/\bcamp hansen\b/],
+  ['Camp Fuji (CATC), Japan',/\bcamp fuji\b|\bcombined arms training center\b/],
   ['Camp Schwab, Okinawa',/\bcamp schwab\b/],
   ['Camp Foster, Okinawa',/\bcamp foster\b/],
   ['MCAS Futenma, Okinawa',/\bfutenma\b/],
@@ -189,10 +190,16 @@
   ['Sasebo, Japan',/\bsasebo\b/],
   ['Camp Zama, Japan',/\bcamp zama\b/],
   ['Camp Humphreys, Korea',/\bhumphreys\b/],
+  ['K-16 Air Base, Korea',/\bk-?16\b/],
+  ['Camp Casey, Korea',/\bcamp casey\b/],
   ['Osan AB, Korea',/\bosan\b/],
   ['Kunsan AB, Korea',/\bkunsan\b/],
   ['JB Pearl Harbor-Hickam, Hawaii',/\bpearl harbor\b|\bhickam\b|\bjbphh\b/],
   ['Schofield Barracks, Hawaii',/\bschofield\b/],
+  ['Wheeler Army Airfield, Hawaii',/\bwheeler\b/],
+  ['West Loch Naval Magazine Annex, Hawaii',/\bwest loch\b/],
+  ['Kapolei, Hawaii',/\bkapolei\b/],
+  ['Remote Maui Experimental Site, Maui, Hawaii',/\bremote maui\b|\bmaui experimental\b/],
   ['MCB Hawaii (Kaneohe Bay)',/\bkaneohe\b|\bmcb hawaii\b/],
   ['PMRF Barking Sands, Hawaii',/\bpmrf\b|\bbarking sands\b|\bpacific missile range\b/],
   ['Wake Island',/\bwake island\b|\bwake atoll\b/],
@@ -205,6 +212,8 @@
   ['Diego Garcia',/\bdiego garcia\b/]];
  var KEEP=/^(AFB|AB|NAS|NSA|JB|USAF|USMC|US|DOD|NAVFAC|MCB|MCAS|CNMI|RAAF|PMRF|II|III|IV)$/;
  function tcase(t){t=String(t);if(t!==t.toUpperCase()||!/[A-Z]{3}/.test(t)) return t;return t.split(/(\s+|-|\/|,)/).map(function(w){return KEEP.test(w)?w:/^[A-Z]+$/.test(w)?w[0]+w.slice(1).toLowerCase():w;}).join('');}
+ var CTRY=[['CNMI',/\bcnmi\b|\btinian\b|\bsaipan\b|\brota\b|northern mariana/],['Guam',/\bguam\b|\bmarianas\b|\bandersen\b|\bcamp blaz\b/],['Japan',/\bjapan\b|\bokinawa\b/],['Korea',/\bkorea\b/],['Hawaii',/\bhawaii\b|\bmaui\b|\boahu\b/],['Alaska',/\balaska\b/],['Australia',/\baustralia\b/],['Philippines',/\bphilippines\b/],['Palau',/\bpalau\b/],['FSM',/\bmicronesia\b|\bfsm\b|\byap\b|\bpohnpei\b|\bchuuk\b|\bkosrae\b/],['Marshall Islands',/\bmarshall islands\b|\bkwajalein\b/],['Wake Island',/\bwake (island|atoll)\b/],['BIOT',/\bdiego garcia\b/]];
+ function country(s){var t=(String(s==null?'':s)+' | '+inst(s)).toLowerCase();for(var i=0;i<CTRY.length;i++) if(CTRY[i][1].test(t)) return CTRY[i][0];return '';}
  function inst(s){var raw=String(s==null?'':s).trim();if(!raw) return '';var t=raw.toLowerCase();for(var i=0;i<INST.length;i++) if(INST[i][1].test(t)) return INST[i][0];return tcase(raw);}
  function sameInst(a,b){a=inst(a);b=inst(b);return !!a&&!!b&&a.toLowerCase()===b.toLowerCase();}
  // Project numbers: "P-107", "P107", "AJJY 29-1001" and "AJJY291001" compare equal.
@@ -222,7 +231,7 @@
   /\b(?:UFC|UFS|UFGS|FC|DoDI|DoDD|DoDM|EM|ER|EP|AFI|DAFI|DAFMAN|AFMAN|OPNAVINST|NAVFACINST|ICD|ICS|NFPA|ASTM|ASCE|ACI|IBC|IEEE|ANSI|ASHRAE|UL|MIL-STD|MIL-HDBK|FAR|DFARS|U\.?S\.?C\.?)\s*[A-Z]?\d[\d.\-]*[A-Z]?\b/gi,
   /\b\d-\d{3}-\d{2}[A-Z]{0,2}\b/g,/\b\d{2}\s\d{2}\s\d{2}(?:\.\d{1,2})?\b/g,/\b\d{1,2}\s?U\.?S\.?C\.?\s?\d{3,4}\b/gi];
  function stripRefs(t){t=String(t==null?'':t);REFRE.forEach(function(re){t=t.replace(re,' ');});return t;}
- window.CorbelID={svc:svc,inst:inst,sameInst:sameInst,num:num,numsIn:numsIn,titleSim:titleSim,tcase:tcase,INST:INST,stripRefs:stripRefs};
+ window.CorbelID={svc:svc,inst:inst,country:country,sameInst:sameInst,num:num,numsIn:numsIn,titleSim:titleSim,tcase:tcase,INST:INST,stripRefs:stripRefs};
 })();
 
 // Messages show in the page, not in a browser pop-up: a notice at the top that stays until you close it (Esc or Close). Questions that need a yes or no still ask.
@@ -294,7 +303,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel130',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel131',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -959,7 +968,7 @@ const MAP=JSON.parse($('#map').textContent);
 const PHASES=['','Identify need','Weigh alternatives','Plan and program','Budget and authorize','Charter and design','Acquisition','Construct','Close out'];
 const SERVICES=['Army','Navy','Marine Corps','Air Force','Space Force','Defense-Wide','DHA'];
 const LEVEL=[{k:'g',n:'On track',i:'✓',c:'var(--good)'},{k:'w',n:'Watch',i:'▲',c:'var(--watch)'},{k:'c',n:'Critical',i:'■',c:'var(--crit)'}];
-const INST={'andersen':[13.58,144.93,'Guam'],'naval base guam':[13.44,144.65,'Guam'],'camp blaz':[13.58,144.84,'Guam'],'guam':[13.45,144.78,'Guam'],'tinian':[15.0,145.63,'CNMI'],'saipan':[15.19,145.75,'CNMI'],'kadena':[26.35,127.77,'Japan'],'camp hansen':[26.46,127.92,'Japan'],'camp schwab':[26.52,128.04,'Japan'],'camp foster':[26.3,127.77,'Japan'],'futenma':[26.27,127.75,'Japan'],'yokota':[35.75,139.35,'Japan'],'misawa':[40.7,141.37,'Japan'],'iwakuni':[34.14,132.24,'Japan'],'yokosuka':[35.29,139.67,'Japan'],'sasebo':[33.16,129.72,'Japan'],'atsugi':[35.45,139.45,'Japan'],'camp zama':[35.5,139.39,'Japan'],'camp humphreys':[36.96,127.03,'Korea'],'osan':[37.09,127.03,'Korea'],'kunsan':[35.9,126.62,'Korea'],'daegu':[35.85,128.6,'Korea'],'pearl harbor':[21.35,-157.95,'Hawaii'],'hickam':[21.33,-157.95,'Hawaii'],'schofield':[21.5,-158.06,'Hawaii'],'kaneohe':[21.44,-157.75,'Hawaii'],'pmrf':[22.02,-159.78,'Hawaii'],'barking sands':[22.02,-159.78,'Hawaii'],'fort shafter':[21.35,-157.88,'Hawaii'],'wake':[19.28,166.65,'Wake Island'],'kwajalein':[8.72,167.73,'Marshall Islands'],'darwin':[-12.42,130.87,'Australia'],'tindal':[-14.52,132.38,'Australia'],'palau':[7.37,134.54,'Palau'],'yap':[9.5,138.1,'FSM'],'basa':[14.99,120.49,'Philippines'],'subic':[14.79,120.27,'Philippines'],'eielson':[64.67,-147.1,'Alaska'],'jber':[61.25,-149.8,'Alaska'],'elmendorf':[61.25,-149.8,'Alaska'],'fort wainwright':[64.83,-147.65,'Alaska'],'clear':[64.29,-149.19,'Alaska'],'stirling':[-32.23,115.68,'Australia'],'amberley':[-27.64,152.71,'Australia'],'townsville':[-19.25,146.77,'Australia'],'pearce':[-31.67,116.01,'Australia'],'learmonth':[-22.24,114.09,'Australia'],'diego garcia':[-7.31,72.41,'BIOT'],'singapore':[1.35,103.82,'Singapore'],'lombrum':[-2.04,147.38,'Papua New Guinea'],'manus':[-2.04,147.38,'Papua New Guinea']};
+const INST={'andersen':[13.58,144.93,'Guam'],'naval base guam':[13.44,144.65,'Guam'],'camp blaz':[13.58,144.84,'Guam'],'guam':[13.45,144.78,'Guam'],'tinian':[15.0,145.63,'CNMI'],'saipan':[15.19,145.75,'CNMI'],'kadena':[26.35,127.77,'Japan'],'camp hansen':[26.46,127.92,'Japan'],'camp schwab':[26.52,128.04,'Japan'],'camp foster':[26.3,127.77,'Japan'],'futenma':[26.27,127.75,'Japan'],'yokota':[35.75,139.35,'Japan'],'misawa':[40.7,141.37,'Japan'],'iwakuni':[34.14,132.24,'Japan'],'yokosuka':[35.29,139.67,'Japan'],'sasebo':[33.16,129.72,'Japan'],'atsugi':[35.45,139.45,'Japan'],'camp zama':[35.5,139.39,'Japan'],'camp humphreys':[36.96,127.03,'Korea'],'osan':[37.09,127.03,'Korea'],'kunsan':[35.9,126.62,'Korea'],'daegu':[35.85,128.6,'Korea'],'pearl harbor':[21.35,-157.95,'Hawaii'],'hickam':[21.33,-157.95,'Hawaii'],'schofield':[21.5,-158.06,'Hawaii'],'kaneohe':[21.44,-157.75,'Hawaii'],'pmrf':[22.02,-159.78,'Hawaii'],'barking sands':[22.02,-159.78,'Hawaii'],'fort shafter':[21.35,-157.88,'Hawaii'],'wheeler':[21.48,-158.04,'Hawaii'],'west loch':[21.36,-158.03,'Hawaii'],'kapolei':[21.34,-158.08,'Hawaii'],'remote maui':[20.71,-156.26,'Hawaii'],'camp butler':[26.3,127.77,'Japan'],'camp fuji':[35.32,138.9,'Japan'],'k-16':[37.44,127.11,'Korea'],'camp casey':[37.92,127.06,'Korea'],'wake':[19.28,166.65,'Wake Island'],'kwajalein':[8.72,167.73,'Marshall Islands'],'darwin':[-12.42,130.87,'Australia'],'tindal':[-14.52,132.38,'Australia'],'palau':[7.37,134.54,'Palau'],'yap':[9.5,138.1,'FSM'],'basa':[14.99,120.49,'Philippines'],'subic':[14.79,120.27,'Philippines'],'eielson':[64.67,-147.1,'Alaska'],'jber':[61.25,-149.8,'Alaska'],'elmendorf':[61.25,-149.8,'Alaska'],'fort wainwright':[64.83,-147.65,'Alaska'],'clear':[64.29,-149.19,'Alaska'],'stirling':[-32.23,115.68,'Australia'],'amberley':[-27.64,152.71,'Australia'],'townsville':[-19.25,146.77,'Australia'],'pearce':[-31.67,116.01,'Australia'],'learmonth':[-22.24,114.09,'Australia'],'diego garcia':[-7.31,72.41,'BIOT'],'singapore':[1.35,103.82,'Singapore'],'lombrum':[-2.04,147.38,'Papua New Guinea'],'manus':[-2.04,147.38,'Papua New Guinea']};
 function locate(inst){const t=String(inst||'').toLowerCase();const k=Object.keys(INST).sort((a,b)=>b.length-a.length).find(k=>t.includes(k));return k?INST[k]:null;}
 
 // ---------- state ----------
@@ -1079,7 +1088,7 @@ function health(p,asOf){let NOPUB=0;const T=P.t,parts=[];const now=asOf||today()
  let overall=ev.reduce((x,y)=>Math.max(x,y.l),-1);if(overall<0) overall=0;let ov=false;
  if(p.override&&p.override.level!==''){overall=N(p.override.level);ov=true;}
  // Unverified: no recent evidence either way – no update in the stale window, or dates passed with no actual recorded – and nothing else wrong.
- return {overall,parts,stale,needUpd,unv:(stale||needUpd||NOPUB)&&overall===0&&!ov,lastDate:lu?lu.date:'',override:ov};}
+ const rq=!N(p.award)&&!p.authority&&reqOnly(p);return {overall,parts,stale,needUpd,unv:(stale||needUpd||NOPUB||rq)&&overall===0&&!ov,reqOnly:rq,lastDate:lu?lu.date:'',override:ov};}
 function updOwner(p){return p.pm||((p.posture||{}).lead?(p.posture.lead+' (Lead Service)'):'')||'the project manager';}
 // ---------- AI commentary through CARL ----------
 function aiOk(){if(window.CARLAI&&CARLAI.state().ok) return true;alert('Sign in again (Face ID) to write with AI, then reload this page.');return false;}
@@ -1554,7 +1563,7 @@ const LV4=LEVEL.concat([UNV]);
 const cnt4=H=>[H.filter(x=>x.h.overall===0&&!x.h.unv).length,H.filter(x=>x.h.overall===1).length,H.filter(x=>x.h.overall===2).length,H.filter(x=>x.h.unv).length];
 // The status a reader sees: Unverified (dates passed with no actual, or no recent update, and nothing else wrong) wins over On track everywhere it is shown.
 function LV(h){return h&&h.unv?{k:'u',n:'Unverified',i:'○',c:'var(--muted,#5f5e5a)'}:LEVEL[(h&&h.overall)||0];}
-function hLabel(h){return h.unv?(h.needUpd?'Unverified – needs an update (dates passed with no actual recorded)':'Unverified – no status update in '+P.t.stale+' days'):LV(h).n;}
+function hLabel(h){return h.unv?h.reqOnly?'Unverified – '+REQONLY:(h.needUpd?'Unverified – needs an update (dates passed with no actual recorded)':'Unverified – no status update in '+P.t.stale+' days'):LV(h).n;}
 // ---- Capability readiness: each ADAM requirement, its need date, the project that sets its date, and months to spare ----
 function capRows(L){const ids=new Set(L.map(p=>p.id));return adamReqs().map(r=>{const req=(r.links||[]).filter(l=>l.role!=='supports'&&ids.has(l.pid)).map(l=>pById(l.pid)).filter(Boolean);
  const sup=(r.links||[]).filter(l=>l.role==='supports'&&ids.has(l.pid)).map(l=>pById(l.pid)).filter(Boolean);if(!req.length&&!sup.length) return null;
@@ -2200,6 +2209,7 @@ function impApply(){const L=IMP.items.filter(it=>it.sel);if(!L.length) return al
   const fill=(k,val)=>{if(val!==''&&val!=null&&(p[k]===''||p[k]==null)) p[k]=val;};
   fill('name',v('title')?v('title').replace(/\b([A-Z])([A-Z']{3,})\b/g,(m,x,y)=>x+y.toLowerCase()):'');fill('number',v('number'));fill('installation',v('installation')?(ID?ID.inst(v('installation')):v('installation').replace(/\b([A-Z])([A-Z']{3,})\b/g,(m,x,y)=>x+y.toLowerCase())):'');fill('service',ID?ID.svc(v('component')):v('component'));fill('fy',v('fy'));
   if(!p.lat){const g=locate(p.installation);if(g){p.lat=g[0];p.lon=g[1];if(!p.country) p.country=g[2];}}
+  if(!p.country&&ID&&ID.country) p.country=ID.country(p.installation+' '+v('installation'));
   if(it.useCost&&amt) p.programmed=amt;else if(isNew||!incOf(v('title'))) fill('programmed',amt||'');if(v('pe')&&!p.pe) p.pe=v('pe');if(v('catcode')&&!p.catcode) p.catcode=v('catcode');
   if(isNew) p.phase=4;
   // family housing and host-nation rows are not MILCON requests: family housing goes to its own account, host-nation construction to the host nation
@@ -3158,6 +3168,10 @@ function hnOut(){const r=PR();return filtered().filter(p=>!N(p.award)&&funds(p).
 const dys=n=>n+(Math.abs(n)===1?' day':' days');
 function ffd(p){return p.forecast_prec==='year'&&/^\d{4}/.test(p.forecast_finish||'')?p.forecast_finish.slice(0,4)+' (year only)':fd(p.forecast_finish);}
 function amtNotPublic(p){return !N(p.award)&&!N(p.obligated)&&!N(p.cwe)&&((N(p.phase)||0)>=5||/amount[^.]{0,40}not public|not public in these sources/i.test(p.notes||''));}
+// A project whose only lines are budget-book requests, in years with no enacted or NDAA data loaded anywhere in the portfolio, cannot show its authority yet: that is a data gap, not a warning.
+const REQONLY='Authority not yet loaded – budget request only';
+function authLoaded(y){return P.projects.some(q=>funds(q).some(l=>+l.fy===+y&&['authorized','appropriated','obligated'].includes(l.stage)));}
+function reqOnly(p){const L=funds(p).filter(l=>!isHN(l));return !!L.length&&L.every(l=>['programmed','requested','authreq'].includes(l.stage))&&!L.some(l=>authLoaded(l.fy));}
 function gateCheck(p){const W=[],B=[];const e=scenCost(p)||est(p)||value(p);const ps=progOf(p);const us=funds(p).filter(l=>!isHN(l));
  if(ps==='cut') B.push(['Cut from the program','Programming status']);
  if(ps==='deferred') B.push(['Deferred out of this program','Programming status']);
@@ -3165,7 +3179,7 @@ function gateCheck(p){const W=[],B=[];const e=scenCost(p)||est(p)||value(p);cons
  if(!funds(p).length&&!N(p.programmed)&&!N(p.authorized)){if(plan) W.push(['Not yet funded – normal while the work is still being identified','Funding lines',1]);else if(amtNotPublic(p)) W.push(['Amount not public – the work is under way, so funding exists; confirm the amount from a source','Funding lines',2]);else B.push(['No funding path: no funding line and no programmed amount','Funding lines']);}
  lawOf(p,e).forEach(f=>{if(f[0]===2) B.push([f[1],CorbelLaw.cite(f[2])]);else if(f[0]===1) W.push([f[1],CorbelLaw.cite(f[2])]);});
  if(p.authority==='HN'&&us.length) W.push(['Host-nation authority with US funding lines – check the path','Programming tab']);
- if(!p.authority) W.push(['No construction authority recorded','Programming tab',plan?1:amtNotPublic(p)?2:0]);
+ if(!p.authority){if(reqOnly(p)) W.push([REQONLY,'Programming tab',1]);else W.push(['No construction authority recorded','Programming tab',plan?1:amtNotPublic(p)?2:0]);}
  GATES.forEach(([k,n])=>{if(n13&&['v1391','pd','design'].includes(k)) return;const g=gateOf(p,k);if(g.st==='blocked') B.push([n+' is blocked'+(g.owner?' ('+g.owner+')':''),'Readiness gate'+(g.src?': '+g.src:'')]);});
  if(!n13){const d=dPct(p);if(d&&d.v<35&&!N(p.award)&&['fydp','pb','authorized','appropriated'].includes(ps)) W.push(['Design at '+d.v+'%, short of the 35% stage normally used to set scope and cost for the budget',D35]);}
  if(!n13&&['pb','authorized','appropriated'].includes(ps)&&gateOf(p,'v1391').st&&gateOf(p,'v1391').st!=='done') W.push(['1391 not yet validated','Readiness gate']);
@@ -3509,7 +3523,7 @@ $('#bSave').onclick=()=>{dl('PAULA_'+today()+'.json',JSON.stringify(P,null,1),'a
 $('#bOpen').onclick=()=>$('#fOpen').click();
 $('#fOpen').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f) return;f.text().then(t=>{try{const j=JSON.parse(t);if(j.schema!=='paula-1') throw new Error('Not a PAULA file');P=Object.assign(BLANK(),j);P.t={...DEF_T,...j.t};CUR=null;VIEW='port';log('File opened',f.name);save();render();}catch(err){alert('Could not open: '+err.message);}});};
 if(window.MSfill) P.projects=P.projects.map(p=>MSfill(blankProj(),p));
-P.projects.forEach(p=>{if(!p.country&&p.installation){const g=locate(p.installation);if(g){p.country=g[2];if(!p.lat){p.lat=g[0];p.lon=g[1];}}}});
+P.projects.forEach(p=>{if(!p.country&&p.installation){const g=locate(p.installation);if(g){p.country=g[2];if(!p.lat){p.lat=g[0];p.lon=g[1];}}else if(window.CorbelID&&CorbelID.country) p.country=CorbelID.country(p.installation);}});
 // Sure duplicates merge on their own: same project number at the same installation, or the same name (any case or punctuation) at the same installation with no conflicting number. Look-alikes stay in the Possible duplicates panel for you to decide.
 function sureDup(p,q){const ID=window.CorbelID;const n=x=>ID?ID.num(x):numI(x);const si=(ID&&ID.sameInst)?ID.sameInst(p.installation,q.installation):String(p.installation||'').toLowerCase()===String(q.installation||'').toLowerCase();const instOk=si||!p.installation||!q.installation;const n1=n(p.number),n2=n(q.number);
  if(n1&&n2) return n1===n2&&instOk;return !!nzI(p.name)&&nzI(p.name)===nzI(q.name)&&si;}
