@@ -303,7 +303,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel132',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel133',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1087,12 +1087,13 @@ function healthRaw(p,asOf){let NOPUB=0;const T=P.t,parts=[];const now=asOf||toda
  if(p.need_date){const FF=ffOf(p,asOf)||p.forecast_finish;const nd=String(p.need_date).slice(0,7);if(FF&&FF.slice(0,7)>nd){const lag=dd(nd+'-01',FF.slice(0,7)+'-01');add('Need date',lag>180?2:1,'Finishes '+FF.slice(0,7)+', after the need date '+nd+' ('+Math.round(lag/30.4)+' months late)');}else if(FF) add('Need date',0,'Finishes by the need date '+nd);}
  if(!asOf){const pc=recPend(p);if(pc.length) add('Record',1,pc.length+' value'+(pc.length>1?'s':'')+' in dispute between tools: '+pc.map(x=>MS.OWNL[x.k]+' '+MS.fmt(x.k,x.cur)+' vs '+MS.fmt(x.k,x.v)+' ('+x.src+')').join('; '));}
  if(!asOf){const di=dIss(p);if(di.length) add('Dates',1,'Dates don’t add up: '+di[0].text+(di.length>1?' (and '+(di.length-1)+' more)':''));}
+ if(!asOf) actGap(p).filter(g=>g.kind==='watch').forEach(g=>add('Funds',1,'Not funded in the FY'+String(g.fy).slice(2)+' act'));
  const lu=lastUpd(p);const stale=!lu||dd(lu.date,today())>T.stale;
  const ev=parts.filter(x=>!x.upd);const needUpd=parts.some(x=>x.upd);
  let overall=ev.reduce((x,y)=>Math.max(x,y.l),-1);if(overall<0) overall=0;let ov=false;
  if(p.override&&p.override.level!==''){overall=N(p.override.level);ov=true;}
  // Unverified: no recent evidence either way – no update in the stale window, or dates passed with no actual recorded – and nothing else wrong.
- const rq=!N(p.award)&&!p.authority&&reqOnly(p);return {overall,parts,stale,needUpd,unv:(stale||needUpd||NOPUB||rq)&&overall===0&&!ov,reqOnly:rq,lastDate:lu?lu.date:'',override:ov};}
+ const rq=!N(p.award)&&!p.authority&&reqOnly(p);const ag=asOf?[]:actGap(p);const ck=ag.find(g=>g.kind==='check');const ca=!!p.cadd&&!N(p.award);return {overall,parts,stale,needUpd,unv:(stale||needUpd||NOPUB||rq||!!ck||ca)&&overall===0&&!ov,reqOnly:rq,cadd:ca,actCheck:ck?'Check – not found in FY'+String(ck.fy).slice(2)+' act ('+ck.why+')':'',lastDate:lu?lu.date:'',override:ov};}
 function updOwner(p){return p.pm||((p.posture||{}).lead?(p.posture.lead+' (Lead Service)'):'')||'the project manager';}
 // ---------- AI commentary through CARL ----------
 function aiOk(){if(window.CARLAI&&CARLAI.state().ok) return true;alert('Sign in again (Face ID) to write with AI, then reload this page.');return false;}
@@ -1213,7 +1214,7 @@ function renderSteps(){const nav=$('#steps');const items=[['port','Portfolio'],[
  nav.innerHTML=items.map(([k,t],i)=>'<button data-v="'+k+'" class="'+(VIEW===k||(VIEW==='imp'&&k==='proj')?'on':'')+'"><span class="n">'+(i+1)+'</span>'+esc(t.length>22?t.slice(0,21)+'…':t)+'<span class="c"></span></button>').join('')+
  '<div class="gate">'+P.projects.length+' projects<br>'+(P.projects.some(p=>p.sample)?'<span style="color:var(--warn)">Sample data loaded</span>':'')+'</div>';
  nav.querySelectorAll('button').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render();window.scrollTo(0,0);});}
-function render(){renderSteps();TIP.style.display='none';({port:vPort,proj:vProj,one:vOne,upd:vUpd,pri:vPri,fund:vFund,cal:vCal,seq:vSeq,reg:vReg,wg:vWG,rep:vRep,data:vData,imp:vImp})[VIEW]();}
+function render(){renderSteps();TIP.style.display='none';({port:vPort,proj:vProj,one:vOne,upd:vUpd,pri:vPri,fund:vFund,cal:vCal,seq:vSeq,reg:vReg,wg:vWG,rep:vRep,data:vData,imp:vImp,act:vAct})[VIEW]();}
 function openP(p,tab){CUR=p;VIEW='one';PTAB=tab||'ov';render();window.scrollTo(0,0);}
 
 // ---------- working groups ----------
@@ -1567,7 +1568,7 @@ const LV4=LEVEL.concat([UNV]);
 const cnt4=H=>[H.filter(x=>x.h.overall===0&&!x.h.unv).length,H.filter(x=>x.h.overall===1).length,H.filter(x=>x.h.overall===2).length,H.filter(x=>x.h.unv).length];
 // The status a reader sees: Unverified (dates passed with no actual, or no recent update, and nothing else wrong) wins over On track everywhere it is shown.
 function LV(h){return h&&h.unv?{k:'u',n:'Unverified',i:'○',c:'var(--muted,#5f5e5a)'}:LEVEL[(h&&h.overall)||0];}
-function hLabel(h){return h.unv?h.reqOnly?'Unverified – '+REQONLY:(h.needUpd?'Unverified – needs an update (dates passed with no actual recorded)':'Unverified – no status update in '+P.t.stale+' days'):LV(h).n;}
+function hLabel(h){return h.unv?h.actCheck?h.actCheck:h.cadd?'Unverified – '+CADD:h.reqOnly?'Unverified – '+REQONLY:(h.needUpd?'Unverified – needs an update (dates passed with no actual recorded)':'Unverified – no status update in '+P.t.stale+' days'):LV(h).n;}
 // ---- Capability readiness: each ADAM requirement, its need date, the project that sets its date, and months to spare ----
 function capRows(L){const ids=new Set(L.map(p=>p.id));return adamReqs().map(r=>{const req=(r.links||[]).filter(l=>l.role!=='supports'&&ids.has(l.pid)).map(l=>pById(l.pid)).filter(Boolean);
  const sup=(r.links||[]).filter(l=>l.role==='supports'&&ids.has(l.pid)).map(l=>pById(l.pid)).filter(Boolean);if(!req.length&&!sup.length) return null;
@@ -2358,10 +2359,130 @@ function mergeProj(a,b){const S=storeIds();if(S.includes(b.id)&&!S.includes(a.id
  log('Duplicate projects merged',(a.name||'')+' kept; '+(b.name||'')+(b.number?' ('+b.number+')':'')+' merged into it');_cpm=null;save();}
 function dupPanel(){const G=dupGroups();const AM=(P.autoMerged||[]).slice(-5);const amH=AM.length?'<div class="panel"><h2>Merged automatically</h2><p class="lead">Same project number, or the same name at the same installation. Every update, funding line and milestone was kept.</p>'+AM.map(x=>'<div class="small">'+esc(x.at)+' – '+esc(x.t)+'</div>').join('')+'</div>':'';if(!G.length) return amH;return amH+'<div class="panel"><h2>Possible duplicates</h2><p class="lead">These records look alike: a similar name at the same installation, or a shared name or number with something that does not match. Check them before merging. Merging keeps every update, funding line, milestone and risk from both.</p>'+
  G.map(g=>'<div class="card2" style="margin-top:8px">'+g.map((p,i)=>'<div class="row" style="margin-top:'+(i?4:0)+'px;align-items:center"><b>'+esc(p.name||'(no name)')+'</b><span class="small">'+esc([p.number,p.installation,p.service,p.fy?'FY'+p.fy:''].filter(Boolean).join(' · '))+' · '+(p.updates||[]).length+' updates</span>'+(i?'<button class="sm" data-mrg="'+g[0].id+'|'+p.id+'" style="margin-left:auto">Merge into “'+esc(g[0].name||'')+'”</button>':'')+'</div>').join('')+'</div>').join('')+'</div>';}
+// ---- Acts: authorized amounts (NDAA §4601 table) and enacted amounts (the explanatory statement table, or DoD's MILCON operating plan / DD 1414) ----
+// Each Indo-Pacific line is matched to a project on the requested amount for that year, then on title and installation; nothing is written until a person presses Write. Congressional adds are only listed.
+const ACT_IP=/\b(guam|hawaii|japan|okinawa|korea|australia|philippines|kwajalein|marshall islands|northern mariana|mariana islands|cnmi|wake island|palau|micronesia|midway|johnston atoll|tinian|saipan|yap)\b|^(gu|hi|mp|jp|ja|kr|ks|au|ph|pw|fm|mh)$/i;
+const ACT_SKIP=/\b(family housing|fam hsg|fh con|fh ops|nsip|nato|brac|homeowners)\b/i;
+// account-level lines in the statement (general provisions such as Sec. 124 and Sec. 132, and the account summary)
+const ACT_ACCT=/\(sec\.\s*\d+\)|^\d+\)$|^(military construction|military installation resilience|family housing)\b.*,|account$|^leasing$|^maintenance of real property$|^dod .*fund$|^base realignment/i;
+const ACT_PROG=/:\s*design$|\bdesign\s*$|planning and design|unspecified minor|minor construction|^design\b|\(design\)$|\bp&d\b|cost to complete|worldwide unspecified|various locations/i;
+function actAcct(s){s=String(s||'');return /army national guard|national guard.*army|\barng\b|\bmcng\b/i.test(s)?'MCON-ARNG':/air national guard|\bang\b/i.test(s)?'MCON-ANG':/army reserve|\bmcar\b|\busar\b/i.test(s)?'MCON-USAR':/navy reserve|navy and marine corps reserve|navy & marine corps reserve/i.test(s)?'MCON-NR':/air force reserve|\bafr\b/i.test(s)?'MCON-AFR':/energy resilience|ercip/i.test(s)?'ERCIP':/defense[- ]wide|def-wide|\bdw\b/i.test(s)?'MCON-DW':/navy|marine/i.test(s)?'MCON-N':/air force|^af$/i.test(s)?'MCON-AF':/army/i.test(s)?'MCON-A':'';}
+const ACT_SYS='You read one page of a U.S. congressional table of military construction projects (an appropriations explanatory statement). The page is an image; an OCR text layer may also be given and may be wrong: trust the image. Return ONLY JSON {"h":["state","account","installation"],"r":[["state","account","installation","title","request","final"]],"t":[["label","request","final"]]}. h: the state or country, the Service or account (ARMY, NAVY AND MARINE CORPS, AIR FORCE, DEFENSE-WIDE, ARMY NATIONAL GUARD, AIR NATIONAL GUARD, ARMY RESERVE, NAVY RESERVE, AIR FORCE RESERVE, FAMILY HOUSING ..., and so on) and the installation in force at the top of the page. r: one array per project line; leave state, account or installation "" when it is the same as the line before. request and final: the two amount columns exactly as printed (thousands), "" when blank or dots. Do not compute or correct numbers. t: every TOTAL or SUBTOTAL line.';
+let ACTS=null;
+function actNum(s){s=String(s||'').trim();if(!s||/^[.\-–—]+$/.test(s)) return 0;const neg=/^\(|^-\d/.test(s);const v=+s.replace(/[^\d]/g,'');return neg?-v:v;}
+function actFY(t){const m=String(t).match(/Appropriations Act,\s*(20\d\d)/i)||String(t).match(/FY\s*(20\d\d)\s*(?:\n\s*)?(?:Request|Budget|Appropriated|Program)/i)||String(t).match(/Fiscal Year (?:\(FY\) )?(20\d\d)/i);return m?+m[1]:0;}
+// NDAA §4601: a fixed-width text table – Account, State/Country and Installation, Project Title, FY Request, Authorized.
+function ndaaRows(txt){const t=String(txt).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');const i=t.search(/SEC\.\s*4601\.\s*MILITARY CONSTRUCTION/i);const s=t.slice(i>=0?i:0);const j=s.search(/SEC\.\s*4602\./i);const body=j>0?s.slice(0,j):s;
+ const L=body.split('\n');const fy=+((body.match(/FY\s*(20\d\d)\s+(?:Conference|Agreement)?\s*\n?[^\n]*Request/i)||body.match(/FY\s*(20\d\d)/)||[])[1]||0);
+ const num=/^(?:\(?[\d,]+\)?|-|0)$/;const split=ln=>{const parts=[];const re=/\S+(?: \S+)*/g;let m;while((m=re.exec(ln))) parts.push([m.index,m[0]]);const nums=[];while(parts.length&&num.test(parts[parts.length-1][1])&&nums.length<2) nums.unshift(parts.pop());return {parts,nums};};
+ const mode=a=>{const c={};a.forEach(x=>c[x]=(c[x]||0)+1);return +(Object.entries(c).sort((x,y)=>y[1]-x[1])[0]||[0])[0];};
+ const I=[],T=[];L.forEach(ln=>{const {parts,nums}=split(ln);if(nums.length===2&&parts.length>=3){I.push(parts[1][0]);T.push(parts[2][0]);}});const ii=mode(I),ti=mode(T);
+ const rows=[],tot={};let state='',cur=null;
+ for(const ln of L){if(/^-{20,}/.test(ln)||!ln.trim()) continue;const {parts,nums}=split(ln);
+  if(nums.length===2&&parts.length>=2&&parts[0][0]<ii-2){const acct=parts[0][1];const rest=parts.slice(1);let inst='',title='';if(rest.length>=2&&rest[0][0]<ti-2){inst=rest[0][1];title=rest.slice(1).map(x=>x[1]).join(' ');}else title=rest.map(x=>x[1]).join(' ');
+   if(/^(subtotal|total)\b/i.test(acct)||/^(subtotal|total)\b/i.test(inst)){cur=null;continue;}
+   cur={acct,state,inst,title,req:actNum(nums[0][1]),amt:actNum(nums[1][1])};rows.push(cur);continue;}
+  if(nums.length===2&&/^(subtotal|total)/i.test(parts.map(x=>x[1]).join(' '))){tot[parts.map(x=>x[1]).join(' ')]={req:actNum(nums[0][1]),amt:actNum(nums[1][1])};cur=null;continue;}
+  if(!nums.length&&parts.length===1&&parts[0][0]<ii-1&&parts[0][0]>=ii-12){state=parts[0][1];cur=null;continue;}
+  if(!nums.length&&cur&&parts.every(([x])=>x>=ii-2)){parts.forEach(([x,s])=>{if(x>=ti-2) cur.title+=' '+s;else cur.inst+=' '+s;});continue;}
+  cur=null;}
+ rows.forEach(r=>{r.title=r.title.replace(/\.{2,}\s*$/,'').replace(/\.\s*$/,'').trim();r.account=actAcct(r.acct);});
+ return {fy,rows,tot};}
+// The last column is the base after congressional action; when it is blank the line ends on a negative change and the base is the sum.
+function opFin(ns){const v=ns.map(actNum);return v.length>1&&v[v.length-1]<0?v.reduce((a,b)=>a+b,0):v[v.length-1];}
+// DoD's MILCON operating plan (DD 1414 base for reprogramming): "01 P-123 Title ... request ... base", then the state code and installation on the next line.
+function oplanRows(pages){const rows=[],tot={};let acct='',fy=0;
+ pages.forEach(pg=>{const L=String(pg.t||'').split('\n');L.forEach((ln,k)=>{const a=ln.match(/^Appropriation Account Title:\s*(?:Fiscal Year Program:)?\s*$/i)?L[k+1]:'';if(a){acct=a.replace(/,\s*20\d\d\/20\d\d.*$/,'').replace(/\(\w+\)\s*20\d\d\s*$/,'').trim();const f=(L[k+1].match(/(20\d\d)\s*$/)||[])[1];if(f) fy=+f;}
+  const A=/^(\d\d)\s+(\S+)\s+(.+?)\s+(-?[\d,]+(?:\s+-?[\d,]+)*)\s*$/,B=/^(\d\d)\s+(\S+)\s+(.+?)\s+(-?(?:\d{1,3}(?:,\d{3})+|\d{3,}|0)(?:\s+-?(?:\d{1,3}(?:,\d{3})+|\d{3,}|0))*)\s*$/;const m=ln.match(A)&&(ln.match(B)||ln.match(A));if(m&&!/^Subtotal|^Total/i.test(m[3])){const ns=m[4].trim().split(/\s+/);const nx=String(L[k+1]||'').match(/^([A-Z]{2})\s+(.+)$/);rows.push({acct,account:actAcct(acct),state:nx?nx[1]:'',inst:nx?nx[2].trim():'',title:m[3].trim(),number:m[2],req:actNum(ns[0]),amt:opFin(ns),page:pg.n});}
+  const t=ln.match(/^((?:Grand )?Total[^\d]+?(?:20\d\d\/20\d\d|20\d\d\/X+)?)\s+(-?[\d,]+(?:\s+-?[\d,]+)*)\s*$/i);if(t){const ns=t[2].trim().split(/\s+/);tot[acct+' | '+t[1].trim()]={req:actNum(ns[0]),amt:opFin(ns),page:pg.n};}});});
+ return {fy,rows,tot};}
+// The explanatory statement's project table, read page by page from the page image (several of these PDFs are scans with a poor text layer).
+// A statement with a clean text layer (dot leaders, one line per project) is read straight from the text: headings are the state (the line before an account heading), the account, and the installation.
+const ACT_HD=/^(ARMY|NAVY|NAVY AND MARINE CORPS|AIR FORCE|DEFENSE-WIDE|DEFENSE WIDE|ARMY NATIONAL GUARD|AIR NATIONAL GUARD|ARMY RESERVE|NAVY RESERVE|AIR FORCE RESERVE|NAVY AND MARINE CORPS RESERVE|NATO SECURITY INVESTMENT PROGRAM|FAMILY HOUSING[A-Z ,-]*|ENERGY RESILIENCE AND CONSERVATION INVESTMENT PROGRAM)$/;
+function jesText(pages){const rows=[],tot={};let st='',ac='',ins='';const skip=/^(\d+|MILITARY CONSTRUCTION-?\s*(Continued)?|\[Amounts in thousands\]|FY 20\d\d( Final)?|Request( Bill)?|Budget Request|Final Bill|\(Amounts in thousands\))$/i;
+ pages.forEach(pg=>{const L=String(pg.t||'').split('\n').map(x=>x.replace(/[–—]/g,'-').trim()).filter(Boolean);L.forEach((ln,k)=>{if(skip.test(ln)) return;const m=ln.match(/^(.+?)\s*\.{3,}[\s.]*?((?:\(?-?[\d,]+\)?|\.{3,})(?:\s+(?:\(?-?[\d,]+\)?|\.{3,}))?)\s*$/);
+  if(m){const ns=m[2].trim().split(/\s+/);const req=ns.length===2?actNum(ns[0]):0,amt=actNum(ns[ns.length-1]);const lab=m[1].trim();if(/^(SUB)?TOTAL\b/i.test(lab)){tot[lab+' (p.'+pg.n+')']={req,amt,page:pg.n};return;}rows.push({acct:ac,account:actAcct(ac),state:st,inst:ins,title:lab,req,amt,page:pg.n});return;}
+  if(/\d,\d{3}\s*$/.test(ln)) return;
+  if(ACT_HD.test(ln.toUpperCase())){ac=ln;ins='';return;}
+  const nx=L.slice(k+1).find(x=>!skip.test(x));if(nx&&ACT_HD.test(nx.replace(/[–—]/g,'-').trim().toUpperCase())){st=ln;ac='';ins='';return;}
+  ins=ln;});});
+ return {rows,tot};}
+async function jesRows(file,pages,say){const lib=await pdfLib();const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+ const cand=pages.filter(p=>{const t=p.t||'';return (/MILITARY\s+CONSTRUCTION/i.test(t)&&/(amounts|dollars)\s+in\s+thousands/i.test(t)||/BUDGET\s*REQUEST|FINAL\s*BILL|BILL\s*FINAL|REQUEST\s+BILL/i.test(t))&&!/Origination|Requestor/i.test(t)&&(t.match(/\d[.,]\s?\d{3}/g)||[]).length>=12;});
+ // The project table is the longest run of such pages (gaps of up to three pages); earlier pages are account summaries and lists of adds that repeat its lines.
+ let best=[],run=[];cand.forEach(p=>{if(run.length&&p.n-run[run.length-1].n>4){if(run.length>best.length) best=run;run=[];}run.push(p);});if(run.length>best.length) best=run;
+ // every page inside the run belongs to the table, even one whose text layer is too poor to show its amounts
+ const tp=best.length?pages.filter(p=>p.n>=best[0].n&&p.n<=best[best.length-1].n):[];
+ const clean=tp.filter(p=>(String(p.t||'').match(/\.{6,}\s*(?:\(?-?[\d,]+\)?|\.{3,})\s/g)||[]).length>=5).length;if(tp.length&&clean>=tp.length*0.6){const R=jesText(tp);return {rows:R.rows,tot:R.tot,pages:tp.length,failed:0,text:true};}
+ const rows=[],tot={};let ctx='';const out=new Array(tp.length);let k=0,done=0;
+ const one=async i=>{const p=tp[i];const pg=await doc.getPage(p.n);const v=pg.getViewport({scale:1.6});const c=document.createElement('canvas');c.width=v.width;c.height=v.height;await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+  let j=null;for(let a=0;a<2&&!j;a++){try{j=await CARLAI.ask('claude',ACT_SYS,'Page '+p.n+'. OCR text layer (may be wrong, column order may be scrambled):\n'+String(p.t||'').slice(0,3000),[c.toDataURL('image/jpeg',.85).split(',')[1]]);if(j&&!Array.isArray(j.r)) j=null;}catch(e){j=null;}}
+  out[i]=j||{r:[],t:[],failed:true};done++;if(say) say('Reading '+file.name+' table: page '+done+' of '+tp.length);};
+ const W=6;await Promise.all(Array.from({length:W},async()=>{while(k<tp.length){const i=k++;await one(i);}}));
+ let st='',ac='',ins='';out.forEach((j,i)=>{const h=j.h||[];if(h[0]) st=h[0];if(h[1]) ac=h[1];if(h[2]) ins=h[2];(j.r||[]).forEach(r=>{if(!Array.isArray(r)) return;if(r[0]&&r[0]!==st){st=r[0];}if(r[1]&&r[1]!==ac){ac=r[1];}if(r[2]) ins=r[2];rows.push({acct:ac,account:actAcct(ac),state:st,inst:ins,title:String(r[3]||'').trim(),req:actNum(r[4]),amt:actNum(r[5]),page:tp[i].n});});(j.t||[]).forEach(t=>{if(Array.isArray(t)) tot[String(t[0]||'').trim()+' (p.'+tp[i].n+')']={req:actNum(t[1]),amt:actNum(t[2]),page:tp[i].n};});});
+ return {rows,tot,pages:tp.length,failed:out.filter(j=>j.failed).length};}
+async function actRead(files,say){ACTS=ACTS||{books:[]};
+ for(const f of files){const nm=f.name;say&&say('Reading '+nm);let bk={name:nm,rows:[],tot:{},kind:'',fy:0,log:[]};
+  try{if(/\.(htm|html|txt)$/i.test(nm)){const t=await f.text();if(!/SEC\.\s*4601\.\s*MILITARY CONSTRUCTION/i.test(t)) throw new Error('no §4601 table found');const R=ndaaRows(t);Object.assign(bk,{kind:'authorized',src:'NDAA §4601',fy:R.fy,rows:R.rows,tot:R.tot});}
+   else{const pages=await pdfRead(f,say,{skip:true});const all=pages.slice(0,6).map(p=>p.t).join('\n');
+    if(/Base for Reprogramming Actions/i.test(all)&&pages.some(p=>/Military Construction/i.test(p.t||''))){const R=oplanRows(pages);Object.assign(bk,{kind:'appropriated',src:'MILCON operating plan (DD 1414)',fy:R.fy||actFY(all),rows:R.rows,tot:R.tot});if(!R.rows.length) bk.log.push('no project-level MILCON lines in this DD 1414');}
+    else{const R=await jesRows(f,pages,say);Object.assign(bk,{kind:'appropriated',src:'Explanatory statement',fy:actFY(all),rows:R.rows,tot:R.tot});bk.log.push(R.pages+' table pages read '+(R.text?'from the text layer':'from the page images')+(R.failed?', '+R.failed+' could not be read':''));}}
+  }catch(e){bk.err=e.message;}
+  bk.rows.forEach(r=>{r.fy=bk.fy;});ACTS.books=ACTS.books.filter(b=>b.name!==nm);ACTS.books.push(bk);}
+ actMatch();}
+function actPlace(r){return (r.state+' '+r.inst).trim();}
+function actIP(r){return ACT_IP.test(r.state)||ACT_IP.test(r.inst)||ACT_IP.test(r.title)&&/worldwide|various/i.test(r.state);}
+function actCtry(s){return window.CorbelID&&CorbelID.country?CorbelID.country(s):'';}
+function actMatch(){if(!ACTS) return;ACTS.books.forEach(bk=>bk.rows.forEach(r=>{delete r.pid;delete r.how;r.ip=actIP(r);r.skip=ACT_SKIP.test(r.acct+' '+r.title)?'family housing or other account, not MILCON':ACT_ACCT.test(r.title)?'account-level line, not a project':(ACT_PROG.test(r.title)||ACT_PROG.test(r.inst))?'design or minor construction line':(!r.req&&!r.amt)?'zero line':'';
+  if(!r.ip||r.skip) return;const y=r.fy,c=actCtry(actPlace(r));const inC=p=>!c||!p.country||p.country===c;
+  const rq=p=>funds(p).filter(l=>+l.fy===y&&['requested','authreq'].includes(l.stage));
+  let h=r.req>0?P.projects.filter(p=>inC(p)&&rq(p).some(l=>Math.round(N(l.amt)/1000)===r.req)):[];
+  if(h.length>1&&r.number) h=h.filter(p=>String(p.number||'').replace(/[\s-]/g,'')===String(r.number).replace(/[\s-]/g,''));
+  if(h.length>1) h=h.filter(p=>CorbelID.titleSim(bookTitle(p.name),bookTitle(r.title))>=0.5);
+  if(h.length===1){r.pid=h[0].id;r.how='requested amount';return;}
+  const t=P.projects.filter(p=>inC(p)&&rq(p).length&&CorbelID.titleSim(bookTitle(p.name),bookTitle(r.title))>=0.8);
+  if(t.length===1){r.pid=t[0].id;r.how='title and installation';return;}
+  if(r.number){const n=P.projects.filter(p=>inC(p)&&String(p.number||'').replace(/[\s-]/g,'')===String(r.number).replace(/[\s-]/g,''));if(n.length===1){r.pid=n[0].id;r.how='project number';return;}}
+  r.how=!r.req&&r.amt>0?'add':'unmatched';}));}
+// Totals: for each account, the act's own total against the lines read.
+function actRecon(bk){const by={};bk.rows.forEach(r=>{const k=r.account||r.acct||'?';by[k]=by[k]||{req:0,amt:0,n:0};by[k].req+=r.req;by[k].amt+=r.amt;by[k].n++;});return by;}
+function actApply(){if(!ACTS) return 0;let n=0;const auth=new Set();P.actLoaded=P.actLoaded||{appropriated:[],authorized:[]};
+ ACTS.books.forEach(bk=>{if(!bk.fy||bk.err) return;if(!P.actLoaded[bk.kind].includes(bk.fy)) P.actLoaded[bk.kind].push(bk.fy);
+  bk.rows.filter(r=>r.pid&&r.how!=='add'&&r.how!=='unmatched').forEach(r=>{const p=pById(r.pid);if(!p) return;p.funds=p.funds||[];const rq=funds(p).find(l=>+l.fy===r.fy&&l.stage==='requested');const src=rq?rq.src:(r.account||acctKey({src:'MILCON'},p));
+   const from=bk.kind==='authorized'?'FY'+String(bk.fy).slice(2)+' NDAA §4601 ('+bk.name+')':bk.name+(r.page?' p.'+r.page:'');
+   const ex=p.funds.find(l=>+l.fy===r.fy&&l.stage===bk.kind&&l.src===src);if(ex){ex.amt=r.amt*1000;ex.from=from;}else p.funds.push({id:uid(),fy:r.fy,src,stage:bk.kind,amt:r.amt*1000,from,note:'Matched on '+r.how});
+   if(bk.kind==='authorized'&&!p.authority&&r.amt>0){p.authority='2802';auth.add(p.id);}n++;});
+  log('Act loaded',bk.name+': FY'+bk.fy+' '+(bk.kind==='authorized'?'authorized':'enacted')+' ('+bk.src+'), '+bk.rows.filter(r=>r.pid&&r.how!=='add').length+' Indo-Pacific lines written'+(bk.log.length?'; '+bk.log.join('; '):''));});
+ actGaps();save();renderSteps();return n;}
+// A project requested in a year whose act is loaded, with no enacted line: Watch only if no innocent reason shows.
+function actGaps(){const G={};const L=(P.actLoaded||{}).appropriated||[];const rowsY=y=>(ACTS?ACTS.books:[]).filter(b=>b.kind==='appropriated'&&b.fy===y).flatMap(b=>b.rows);
+ P.projects.forEach(p=>{const F=funds(p);L.forEach(y=>{const rq=F.filter(l=>+l.fy===y&&l.stage==='requested'&&N(l.amt)>0);if(!rq.length||F.some(l=>+l.fy===y&&l.stage==='appropriated')) return;
+  const later=F.some(l=>+l.fy>y&&l.stage==='appropriated');const c=p.country;const R=rowsY(y).filter(r=>r.ip&&(!c||actCtry(actPlace(r))===c));
+  const other=R.some(r=>!r.pid&&CorbelID.titleSim(bookTitle(p.name),bookTitle(r.title))>=0.5);const inc=/\binc(rement)?\b|\(inc/i.test(p.name)||/[A-Z]$/.test(String(p.number||''))||F.some(l=>/Increment/i.test(l.note||''));
+  const erc=F.some(l=>+l.fy===y&&(l.src==='ERCIP'||/ERCIP/i.test(l.note||'')));const rec=rq.every(l=>l.src==='RECON');const why=later?'funded in a later act':erc?'ERCIP, which the act funds as one Defense-Wide line':rec?'requested as reconciliation funding, outside the MILCON act':other?'a line with a different title at the same place':inc&&R.some(r=>CorbelID.titleSim(bookTitle(p.name),bookTitle(r.title))>=0.4)?'an increment the act may fund under its base project':'';
+  (G[p.id]=G[p.id]||[]).push({fy:y,kind:why?'check':'watch',why});});});P.actGaps=G;return G;}
+function actGap(p){return ((P.actGaps||{})[p.id]||[]);}
+function vAct(){const v=$('#view');const B=ACTS?ACTS.books:[];const yr=y=>'FY'+String(y).slice(2);
+ const rowTr=(r,b)=>'<tr><td>'+esc(yr(r.fy))+'</td><td>'+esc(b.kind==='authorized'?'Authorized':'Enacted')+'</td><td>'+esc(r.state)+'</td><td>'+esc(r.inst)+'</td><td>'+esc(r.title)+(r.number?' ('+esc(r.number)+')':'')+'</td><td class="num">'+MK(r.req*1000)+'</td><td class="num">'+MK(r.amt*1000)+'</td><td>'+esc(b.name)+(r.page?' p.'+r.page:'')+'</td>';
+ const sum=b=>{const ip=b.rows.filter(r=>r.ip&&!r.skip);return {m:ip.filter(r=>r.pid).length,u:ip.filter(r=>r.how==='unmatched').length,a:ip.filter(r=>r.how==='add').length};};
+ let h='<div class="panel"><h2>Enacted and authorized amounts</h2><p class="lead">Load the NDAA §4601 table (the public law as an .htm file from govinfo), the explanatory statement PDF, or DoD’s MILCON operating plan. Indo-Pacific lines are matched to projects on the requested amount, then on title and installation. Nothing is written until you press Write. Congressional adds are listed only.</p><div class="row"><button class="go" id="actPick">Choose files</button><input type="file" id="actF" multiple accept=".pdf,.htm,.html,.txt" hidden> <button id="actGo"'+(B.some(b=>b.rows.some(r=>r.pid))?'':' disabled')+'>Write matched lines</button> <button id="actBack">Back to Data</button></div><p class="small" id="actSt"></p>';
+ if(B.length){h+='<table class="tbl"><tr><th>File</th><th>Year</th><th>Kind</th><th>Lines</th><th>Indo-Pacific matched</th><th>Unmatched</th><th>Congressional adds</th><th>Note</th></tr>'+B.map(b=>{const s=sum(b);return '<tr><td>'+esc(b.name)+'</td><td>'+(b.fy?yr(b.fy):'?')+'</td><td>'+esc(b.kind==='authorized'?'Authorized':'Enacted')+' – '+esc(b.src||'')+'</td><td class="num">'+b.rows.length+'</td><td class="num">'+s.m+'</td><td class="num">'+s.u+'</td><td class="num">'+s.a+'</td><td>'+esc(b.err||b.log.join('; '))+'</td></tr>';}).join('')+'</table>';
+  h+='<h3>Account totals</h3><table class="tbl"><tr><th>File</th><th>Account</th><th>Lines</th><th>Request</th><th>'+'Authorized or enacted</th></tr>'+B.flatMap(b=>Object.entries(actRecon(b)).map(([k,x])=>'<tr><td>'+esc(b.name)+'</td><td>'+esc(ACC(k)?ACC(k)[1]:k)+'</td><td class="num">'+x.n+'</td><td class="num">'+MK(x.req*1000)+'</td><td class="num">'+MK(x.amt*1000)+'</td></tr>')).join('')+'</table><p class="small">The act’s own total lines: '+B.map(b=>esc(b.name)+': '+(Object.entries(b.tot).filter(([k])=>/military construction|total,/i.test(k)).slice(0,12).map(([k,x])=>esc(k)+' '+MK(x.amt*1000)).join('; ')||'none read')).join(' | ')+'</p>';
+  const ip=B.flatMap(b=>b.rows.filter(r=>r.ip&&!r.skip).map(r=>[r,b]));
+  h+='<h3>Matched</h3><table class="tbl"><tr><th>Year</th><th>Kind</th><th>State</th><th>Installation</th><th>Title</th><th>Request</th><th>Amount</th><th>Source</th><th>Project</th></tr>'+ip.filter(([r])=>r.pid).map(([r,b])=>rowTr(r,b)+'<td>'+esc((pById(r.pid)||{}).number||'')+' – '+esc(r.how)+'</td></tr>').join('')+'</table>';
+  h+='<h3>Not matched</h3><table class="tbl"><tr><th>Year</th><th>Kind</th><th>State</th><th>Installation</th><th>Title</th><th>Request</th><th>Amount</th><th>Source</th></tr>'+ip.filter(([r])=>r.how==='unmatched').map(([r,b])=>rowTr(r,b)+'</tr>').join('')+'</table>';
+  h+='<h3>Congressional adds (for review)</h3><table class="tbl"><tr><th>Year</th><th>Kind</th><th>State</th><th>Installation</th><th>Title</th><th>Request</th><th>Amount</th><th>Source</th><th></th></tr>'+ip.filter(([r])=>r.how==='add').map(([r,b],i)=>rowTr(r,b)+'<td>'+(b.kind==='appropriated'?'<button class="sm" data-addp="'+B.indexOf(b)+'|'+b.rows.indexOf(r)+'">Add to portfolio</button>':'')+'</td></tr>').join('')+'</table>';}
+ h+='</div>';v.innerHTML=h;
+ $('#actPick').onclick=()=>$('#actF').click();$('#actF').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const t0=Date.now();await actRead(fs,s=>{const el=$('#actSt');if(el) el.textContent=s;});ACTS.ms=Date.now()-t0;vAct();$('#actSt').textContent='Read in '+Math.round(ACTS.ms/1000)+' s.';};
+ $('#actGo').onclick=()=>{if(!confirm('Write the matched authorized and enacted lines to their projects?')) return;const n=actApply();vAct();$('#actSt').textContent=n+' lines written.';};
+ $('#actBack').onclick=()=>{VIEW='data';render();};
+ v.querySelectorAll('[data-addp]').forEach(bt=>bt.onclick=()=>{const [bi,ri]=bt.dataset.addp.split('|').map(Number);const b=B[bi],r=b.rows[ri];if(!confirm('Add “'+r.title+'” at '+actPlace(r)+' as a new project?')) return;const p=blankProj();Object.assign(p,{name:r.title,installation:r.inst+(r.state?', '+r.state:''),fy:String(r.fy),service:SVCN(r.acct),country:actCtry(actPlace(r)),cadd:true,funds:[{id:uid(),fy:r.fy,src:r.account||'MCON-DW',stage:'appropriated',amt:r.amt*1000,from:b.name+(r.page?' p.'+r.page:''),note:'Congressional add'}]});P.projects.push(p);r.pid=p.id;r.how='added';log('Congressional add added',r.title+' at '+actPlace(r)+' ('+b.name+')');save();vAct();renderSteps();});}
+
 function vData(){const v=$('#view');
  v.innerHTML=dupPanel()+'<div class="panel"><h2>Data</h2><div class="outs">'+
  '<div class="card"><h4>Back up every Corbel tool</h4><p>One file with this portfolio’s data from every tool: NORA, EARL, PIPER, SOPHIE, CORA, IRMA, QUINN, PAULA, ADAM and HANK. Save file above keeps PAULA only. Restore it from the Corbel home page.</p><button class="sm go" id="bBakAll">Back up all tools</button></div>'+
  '<div class="card"><h4>Import budget documents</h4><p>A justification book, single DD 1391s or the PDI display as PDF. Each 1391 is read twice and checked against its page before you add it.</p><button class="sm go" id="bImpD2">Open</button></div>'+
+ '<div class="card"><h4>Enacted and authorized amounts</h4><p>The NDAA §4601 table, the appropriations explanatory statement or DoD’s MILCON operating plan. Matched lines become authorized and enacted funding lines.</p><button class="sm go" id="bAct">Open</button></div>'+
  '<div class="card"><h4>Import projects</h4><p>From a spreadsheet saved as CSV, one row per project. Download the template for the columns. Rows matching an existing project number update it.</p><button class="sm" id="bTpl">Template</button> <button class="sm go" id="bImp">Import CSV</button><input type="file" id="fImp" accept=".csv" hidden></div>'+
  '<div class="card"><h4>Merge PM files</h4><p>Each PM keeps a copy and sends the saved file. Merge them here: projects match on project number or ID, and the most recent update wins.</p><button class="sm go" id="bMerge">Choose files</button><input type="file" id="fMerge" accept=".json" multiple hidden></div>'+
  '<div class="card"><h4>Link from the suite</h4><p>Bring in the 1391 amounts from PIPER and the project from NORA in this browser as a new or existing project.</p><button class="sm go" id="bLink">Link</button></div>'+
@@ -2374,6 +2495,7 @@ function vData(){const v=$('#view');
  $('#bResetT').onclick=()=>{P.t={...DEF_T};save();vData();};
  $('#bBakAll').onclick=()=>{if(!window.CorbelPF) return alert('Open PAULA from carlcompliance.com/corbel to back up every tool.');const n=CorbelPF.backup();elog('All-tool backup downloaded',n+' tool records');};
  $('#bImpD2').onclick=()=>{VIEW='imp';render();window.scrollTo(0,0);};
+ $('#bAct').onclick=()=>{VIEW='act';render();window.scrollTo(0,0);};
  v.querySelectorAll('[data-mrg]').forEach(b=>b.onclick=()=>{const [x,y]=b.dataset.mrg.split('|');const a=pById(x),c=pById(y);if(!a||!c) return;if(!confirm('Merge “'+(c.name||'')+'” into “'+(a.name||'')+'”? Every update, funding line, milestone and risk is kept.')) return;mergeProj(a,c);vData();renderSteps();});
  $('#bTpl').onclick=()=>dl('Project_Template.csv',csv([CSVCOLS]),'text/csv');
  $('#bImp').onclick=()=>$('#fImp').click();$('#fImp').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f) return;f.text().then(t=>csvPreview(f.name,t));};
@@ -3180,7 +3302,9 @@ function ffd(p){return p.forecast_prec==='year'&&/^\d{4}/.test(p.forecast_finish
 function amtNotPublic(p){return !N(p.award)&&!N(p.obligated)&&!N(p.cwe)&&((N(p.phase)||0)>=5||/amount[^.]{0,40}not public|not public in these sources/i.test(p.notes||''));}
 // A project whose only lines are budget-book requests, in years with no enacted or NDAA data loaded anywhere in the portfolio, cannot show its authority yet: that is a data gap, not a warning.
 const REQONLY='Authority not yet loaded – budget request only';
-function authLoaded(y){return P.projects.some(q=>funds(q).some(l=>+l.fy===+y&&['authorized','appropriated','obligated'].includes(l.stage)));}
+// A congressional add has no Service 1391 behind it: the record is Unverified until a source for scope and cost is attached.
+const CADD='No 1391 – congressional add';
+function authLoaded(y){const L=P.actLoaded||{};if((L.appropriated||[]).includes(+y)||(L.authorized||[]).includes(+y)) return true;return P.projects.some(q=>funds(q).some(l=>+l.fy===+y&&['authorized','appropriated','obligated'].includes(l.stage)));}
 function reqOnly(p){const L=funds(p).filter(l=>!isHN(l));return !!L.length&&L.every(l=>['programmed','requested','authreq'].includes(l.stage))&&!L.some(l=>authLoaded(l.fy));}
 function gateCheck(p){const W=[],B=[];const e=scenCost(p)||est(p)||value(p);const ps=progOf(p);const us=funds(p).filter(l=>!isHN(l));
  if(ps==='cut') B.push(['Cut from the program','Programming status']);
@@ -3189,6 +3313,7 @@ function gateCheck(p){const W=[],B=[];const e=scenCost(p)||est(p)||value(p);cons
  if(!funds(p).length&&!N(p.programmed)&&!N(p.authorized)){if(plan) W.push(['Not yet funded – normal while the work is still being identified','Funding lines',1]);else if(amtNotPublic(p)) W.push(['Amount not public – the work is under way, so funding exists; confirm the amount from a source','Funding lines',2]);else B.push(['No funding path: no funding line and no programmed amount','Funding lines']);}
  lawOf(p,e).forEach(f=>{if(f[0]===2) B.push([f[1],CorbelLaw.cite(f[2])]);else if(f[0]===1) W.push([f[1],CorbelLaw.cite(f[2])]);});
  if(p.authority==='HN'&&us.length) W.push(['Host-nation authority with US funding lines – check the path','Programming tab']);
+ if(p.cadd) W.push([CADD,'Programming tab',1]);
  if(!p.authority){if(reqOnly(p)) W.push([REQONLY,'Programming tab',1]);else W.push(['No construction authority recorded','Programming tab',plan?1:amtNotPublic(p)?2:0]);}
  GATES.forEach(([k,n])=>{if(n13&&['v1391','pd','design'].includes(k)) return;const g=gateOf(p,k);if(g.st==='blocked') B.push([n+' is blocked'+(g.owner?' ('+g.owner+')':''),'Readiness gate'+(g.src?': '+g.src:'')]);});
  if(!n13){const d=dPct(p);if(d&&d.v<35&&!N(p.award)&&['fydp','pb','authorized','appropriated'].includes(ps)) W.push([reqOnly(p)?'Budget request only – design at '+d.v+'% at submission, short of 35%':'Design at '+d.v+'%, short of the 35% stage normally used to set scope and cost for the budget',D35]);}
