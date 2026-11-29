@@ -294,7 +294,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel129',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel130',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1927,7 +1927,7 @@ let IMP_SKIP=true;
 // other INDOPACOM countries are flagged for a person to decide; "various" and "worldwide" lines are program lines.
 let IMP_IP=!window.__ipOff;
 (()=>{const st=document.createElement('style');st.textContent='#imT tr[data-ipo]{display:none}#imT.ipshow tr[data-ipo]{display:table-row}';document.head.appendChild(st);})();
-const IPK=/\bguam\b|andersen a|\bapra\b|finegayan|camp blaz|\bjrm\b|joint region marianas|northern mariana|\bcnmi\b|saipan|tinian|\brota\b(?![^,]*,?\s*spain)|\bhawaii\b|,\s*hi\b|\bhi\s*$|pearl harbor|hickam|kaneohe|schofield|wheeler a|barking sands|\bkauai\b|\boahu\b|pohakuloa|fort shafter|wahiawa|\bpmrf\b|lualualei|\bjapan\b|okinawa|kadena|misawa|yokota|iwakuni|yokosuka|sasebo|atsugi|camp zama|torii station|futenma|camp hansen|camp schwab|camp courtney|camp foster|camp butler|camp kinser|white beach|\bkorea\b|\brok\b|osan|kunsan|humphreys|pyeongtaek|camp carroll|daegu|camp walker|chinhae|pohang|mujuk|yecheon|camp casey|philippines|luzon|palawan|clark air base|basa air base|fort magsaysay|lumbia|subic|australia|darwin|tindal|\braaf\b|micronesia|\byap\b|pohnpei|chuuk|kosrae|\bfsm\b|\bpalau\b|koror|babeldaob|angaur|malakal|marshall islands|kwajalein|reagan test site|wake island|\bmidway\b|johnston atoll/i;
+const IPK=/\bguam\b|\bandersen\b|\bapra\b|\bfinegayan\b|\bcamp blaz\b|\bjrm\b|\bjoint region marianas\b|\bnorthern mariana\b|\bcnmi\b|\bsaipan\b|\btinian\b|\brota\b(?![^,]*,?\s*spain)|\bhawaii\b|,\s*hi\b|\bhi\s*$|\bpearl harbor\b|\bhickam\b|\bkaneohe\b|\bschofield\b|\bwheeler\b|\bbarking sands\b|\bkauai\b|\boahu\b|\bpohakuloa\b|\bfort shafter\b|\bwahiawa\b|\bpmrf\b|\blualualei\b|\bjapan\b|\bokinawa\b|\bkadena\b|\bmisawa\b|\byokota\b|\biwakuni\b|\byokosuka\b|\bsasebo\b|\batsugi\b|\bcamp zama\b|\btorii station\b|\bfutenma\b|\bcamp hansen\b|\bcamp schwab\b|\bcamp courtney\b|\bcamp foster\b|\bcamp butler\b|\bcamp kinser\b|\bwhite beach\b|\bkorea\b|\brok\b|\bosan\b|\bkunsan\b|\bhumphreys\b|\bpyeongtaek\b|\bcamp carroll\b|\bdaegu\b|\bcamp walker\b|\bchinhae\b|\bpohang\b|\bmujuk\b|\byecheon\b|\bcamp casey\b|\bphilippines\b|\bluzon\b|\bpalawan\b|\bclark air base\b|\bbasa air base\b|\bfort magsaysay\b|\blumbia\b|\bsubic\b|\baustralia\b|\bdarwin\b|\btindal\b|\braaf\b|\bmicronesia\b|\byap\b|\bpohnpei\b|\bchuuk\b|\bkosrae\b|\bfsm\b|\bpalau\b|\bkoror\b|\bbabeldaob\b|\bangaur\b|\bmalakal\b|\bmarshall islands\b|\bkwajalein\b|\breagan test site\b|\bwake island\b|\bmidway\b|\bjohnston atoll\b/i;
 const IPAK=/\balaska\b|,\s*ak\b|\bak\s*$|elmendorf|eielson|fort wainwright|fort greely|clear (space force station|sfs|afs)/i;
 const IPFL=/diego garcia|singapore|\bindia\b|thailand|indonesia|vietnam|malaysia|bangladesh|sri lanka|new zealand|papua|\bfiji\b|solomon islands|mongolia|nepal|maldives|tonga|samoa|cambodia|\blaos\b|brunei|timor|nauru|kiribati|tuvalu|vanuatu|taiwan|hong kong/i;
 const IPVA=/\bvarious\b|worldwide|var ?locs|unspecified|\bvar\b/i;
@@ -1956,7 +1956,7 @@ async function pdfRead(file,say,sc){sc=sc||{};const lib=await pdfLib();const doc
 const LB=[['component',/^1\.\s*COMPONENT\b\s*/i],['date',/^2\.\s*DATE\b\s*/i],['installation',/^3\.\s*INSTALLATION(\s*\(SA\))?\s*(&|AND)?\s*(LOCATION)?(\s*\/\s*UIC)?\s*:?\s*([A-Z]\d{5}(\([A-Z]+\))?)?\s*/i],['title',/^4\.\s*PROJECT\s+TITLE\b\s*/i],['pe',/^5\.\s*PROGRAM\s+ELEMENT\b\s*/i],['catcode',/^6\.\s*CATEGORY\s+CODE\b\s*/i],['number',/^7\.\s*PROJECT\s+NUMBER\b\s*/i],['cost',/^8\.\s*PROJECT\s+COST(\s*\(\$000\))?\s*/i]];
 const IMF=[['title','Project title'],['number','Project number'],['installation','Installation and location'],['component','Component'],['fy','Fiscal year'],['pe','Program element'],['catcode','Category code'],['cost','Project cost ($000)'],['dpct','Design percent complete'],['d35','35% design date'],['dc','Design complete date']];
 const IMKEY=['title','number','installation','fy','cost'];
-const is1391=pg=>/PROJECT\s+NUMBER/i.test(pg.t)&&/PROJECT\s+COST/i.test(pg.t)&&/INSTALLATION/i.test(pg.t);
+const is1391=pg=>/PROJECT\s*NUMBER|7\.\s*PROJECT\b/i.test(pg.t)&&/PROJECT\s+COST/i.test(pg.t)&&/INSTALLATION/i.test(pg.t);
 // Lines of text with the x position of every label on them, so labels printed as one run ("5. Program Element 6. Category Code 7. Project Number …") still split into columns.
 const LBX=/\b([1-8])\.\s*(Component|Date|Installation|Project\s+Title|Program\s+Element|Category\s+Code|Project\s+Number|Project\s+Cost)/gi;
 const LBK={1:'component',2:'date',3:'installation',4:'title',5:'pe',6:'catcode',7:'number',8:'cost'};
@@ -1981,7 +1981,7 @@ function ymOf(s){s=String(s||'');let m=s.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\
 function blk12(t){const o={};const ms=[...t.matchAll(/Percent\s+complet(?:e|ed)\s+as\s+of[\s\S]{0,120}?(\d{1,3}(?:\.\d+)?)\s*%/gi)];const m=ms[ms.length-1];if(m&&+m[1]<=100) o.dpct=String(Math.round(+m[1]));
  const dt=re=>{const x=t.match(re);return x?ymOf(x[1]):'';};o.d35=dt(/35\s*%\s*Design[^\n]*?((?:\d{1,2}\s+)?[A-Za-z]{3}[a-z]*\.?\s+\d{4}|\d{1,2}\/(?:\d{1,2}\/)?\d{4})/i);o.dc=dt(/Date\s+Design\s+Complet(?:e|ed)[^\n]*?((?:\d{1,2}\s+)?[A-Za-z]{3}[a-z]*\.?\s+\d{4}|\d{1,2}\/(?:\d{1,2}\/)?\d{4})/i);
  Object.keys(o).forEach(k=>{if(!o[k]) delete o[k];});return o;}
-const SVCN=s=>{const t=String(s||'').toLowerCase().trim();return /^don$|department of the navy/.test(t)?'Navy':/marine/.test(t)?'Marine Corps':/navy|naval/.test(t)?'Navy':/army/.test(t)?'Army':/space/.test(t)?'Space Force':/air\s*force|^af$|usaf/.test(t)?'Air Force':/health|dha/.test(t)?'DHA':/defense|dod|dla|socom|mda|wide/.test(t)?'Defense-Wide':String(s||'').trim();};
+const SVCN=s=>{const t=String(s||'').toLowerCase().trim();return /^don$|department of the navy/.test(t)?'Navy':/marine/.test(t)?'Marine Corps':/navy|naval/.test(t)?'Navy':/army|^arng$|^usar$|army national guard/.test(t)?'Army':/^ang$|^afr$|air national guard/.test(t)?'Air Force':/space/.test(t)?'Space Force':/air\s*force|^af$|usaf/.test(t)?'Air Force':/health|dha/.test(t)?'DHA':/defense|dod|dla|socom|mda|wide/.test(t)?'Defense-Wide':String(s||'').trim();};
 const nzI=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const numI=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const digI=s=>String(s||'').replace(/[^\d.]/g,'').replace(/\.0+$/,'');
@@ -2003,7 +2003,7 @@ function groups(pages,file){const out=[];let cur=null;
   const h=hdrPos(pg);const no=numI(h.number||hdrText(pg.t).number||'');const ti=nzI(h.title||hdrText(pg.t).title||'');
   // the same P-number at another installation is another project (Navy books reuse numbers across bases)
   const ins=nzI(h.installation||hdrText(pg.t).installation||'');const W=t=>String(t).split(' ').filter(w=>w.length>=4);const other=ins&&cur&&cur.ins&&!W(ins).some(w=>W(cur.ins).includes(w));
-  if(cur&&((no&&no===cur.no&&!other&&!(no==='VARIOUS'&&ti&&cur.ti&&ti!==cur.ti))||(!no&&ti&&ti===cur.ti))){cur.pages.push(pg);return;}
+  if(cur&&((no&&no===cur.no&&!other&&!(no==='VARIOUS'&&ti&&cur.ti&&ti!==cur.ti))||(!no&&ti&&ti===cur.ti)||(ti&&cur.ti&&!cur.no&&!other&&cur.ti.split(' ').length>=3&&ti.includes(cur.ti.split(' ').slice(-3).join(' '))))){if(no&&!cur.no) cur.no=no;cur.pages.push(pg);return;}
   cur={file,no,ti,ins,pages:[pg],loose:0};out.push(cur);});
  return out;}
 const R1391_SYS=`You read DD Form 1391 pages from a U.S. military construction budget justification book. Return ONLY JSON:
@@ -2031,7 +2031,7 @@ async function settle(grp,A,B,say){const F={};const all=grp.pages.map(p=>p.t).jo
   else if(!a&&bOk){f.v=b;f.how='b';f.page=B.pg[k];}
   else if(k==='installation'&&a&&bOk&&instPlus(a,b)){const useA=String(a).length>=String(b).length;f.v=useA?a:b;f.how='inst';f.page=useA?A.pg[k]:B.pg[k];}
   else if(a&&bOk){let r=null;if(aiOn()){if(say) say('Settling '+(grp.no||grp.ti)+': '+k);try{r=await arbitrate(grp,k,a,b);}catch(e){if(e&&e.timeout) r={to:true};}}
-   if(r&&r.to){f.v=a;f.how='to';f.page=A.pg[k];}else if(r){f.v=r.v;f.how='arb';f.page=r.page;f.quote=r.quote;}else{f.v=a;f.how='dispute';f.page=A.pg[k];}}
+   if(r&&r.to){f.v=a;f.how='to';f.page=A.pg[k];}else if(r&&!/\n/.test(String(r.v||'').trim())){f.v=r.v;f.how='arb';f.page=r.page;f.quote=r.quote;}else{f.v=a;f.how='dispute';f.page=A.pg[k];}}
   else{f.v='';f.how='';}
   if(/^(N\/?A|NONE|TBD|-+)$/i.test(String(f.v||'').trim())){f.v='';f.how='';}
   if(k==='cost'&&f.v) f.v=costAppr(f.v);
@@ -2041,7 +2041,8 @@ async function settle(grp,A,B,say){const F={};const all=grp.pages.map(p=>p.t).jo
 // Budget books label the same project differently each year: "PDI: AIRFIELD DEVELOPMENT PHASE 1, INC 3". The labels are dropped before comparing.
 function bookTitle(t){return String(t||'').replace(/^\s*(?:PDI|EDI|CTC|ERI|EUCOM|INDOPACOM)\s*:\s*/i,'').replace(/[,;(]?\s*\bINC(?:REMENT)?\b\.?\s*(?:\d+|[IVX]+)?\s*\)?\s*$/i,'').replace(/\bINC(?:REMENT)?\s+\d+\b/ig,' ').replace(/\s+/g,' ').trim();}
 // Navy and Marine Corps books use the same P-number at different bases, and an increment adds a letter (P614, P614C). One project is its number without the letter, at its installation; never the number alone.
-const DONP=/^P\d{2,4}[A-Z]{0,2}$/;
+// Missile Defense Agency numbers do the same (MDA 693, MDA 693A, MDA 693B: one Guam Defense System project, one increment a year).
+const DONP=/^(?:P|MDA)\d{2,4}[A-Z]{0,2}$/;
 function locG(s){const ID=window.CorbelID;const c=String(ID?ID.inst(s):(s||'')).replace(/\([^)]*\)/g,' ');const t=c.toLowerCase();if(/\bcnmi\b|\btinian\b|\bsaipan\b|\brota\b|northern mariana/.test(t)) return 'cnmi';if(/\bguam\b|\bmarianas\b/.test(t)) return 'guam';if(/\bokinawa\b/.test(t)) return 'okinawa';if(/\bpalau\b/.test(t)) return 'palau';if(/\byap\b|\bpohnpei\b|\bchuuk\b|\bkosrae\b|federated states|\bfsm\b/.test(t)) return 'fsm';
  // elsewhere: the state or country after the last comma, letters only, so a stray character on one page or a different base name in another year's book does not split one project
  const L=c.split(',').pop().toLowerCase().replace(/[^a-z]/g,'');return L||nzI(c);}
@@ -2050,11 +2051,16 @@ function pKey(n,ins){n=numI(n);if(!n||n==='VARIOUS') return '';return DONP.test(
 function donSecs(pages){let s='mcon',seen=false;return pages.map(pg=>{const h=String(pg.t||'').slice(0,400);if(is1391(pg)) seen=true;
  if(seen){if((/JUSTIFICATION OF ESTIMATES|BUDGET ESTIMATES|Justification Data Submitted/i.test(h)&&/Family Housing/i.test(h)&&String(pg.t||'').length<1500)||(/JUSTIFICATION OF ESTIMATES/i.test(h)&&/Family Housing/i.test(h))) s='fh';else if(/JUSTIFICATION OF ESTIMATES|BUDGET ESTIMATES/i.test(h)&&/\bMANDATORY\b/i.test(h)) s='mand';else if(/Host Nation Funded Construction|Host Country In-Kind/i.test(h)) s='hn';}return s;});}
 function donRow(sec,F,txt){const n=numI(F.number&&F.number.v);const h=String(txt||'').slice(0,500);
- if(/^[MN]\d{2}R\d+$/.test(n)||/Republic of Korea Funded|Host Nation Funded|Host Country In-Kind|Government of Japan Funded/i.test(h)) return 'hn';
- if(sec==='fh'||/^0?808|^887\d\d/i.test(String(F.pe&&F.pe.v||''))) return 'fh';return sec||'mcon';}
+ if(/^[MNAF]\d{2}R\d{3}[A-Z]?$/.test(n)||/Republic of Korea Funded|Host Nation Funded|Host Country In-Kind|Government of Japan Funded/i.test(h)) return 'hn';
+ if(sec==='fh'||/^0?808|^8874\d/i.test(String(F.pe&&F.pe.v||''))) return 'fh';return sec||'mcon';}
 // A book's own total for its MILCON request, from its summary pages (appropriation column): the Navy's "Total – FY 20xx Military Construction", the Defense-Wide "Total Military Construction, Defense-Wide", the Guard and Reserve "GRAND TOTAL", the Air Force "FY 20xx TOTAL"
-function bookTotal(pages){const R=[/Total Military Construction,\s*(?:Defense-Wide|Army(?: National Guard| Reserve)?|Air Force(?: Reserve)?|Air National Guard|Navy Reserve)\s*:?\s+([\d,]{5,})(?:\s+([\d,]{5,}))?/i,/GRAND TOTAL\s*[-–]?\s*(?:FY\s*20\d\d\s*REQUEST)?\s+([\d,]{4,})(?:\s+([\d,]{4,}))?/i,/FY\s*20\d\d\s+(?:APPROPRIATION\s+)?TOTAL\s*:?\s+([\d,]{4,})(?:\s+([\d,]{4,}))?/i,/Total\s*[-–]\s*FY\s*20\d\d Military Construction\s+([\d,]+)\s+([\d,]+)/i];
- for(const p of pages.slice(0,40)){for(const re of R){const m=String(p.t||'').match(re);if(m){const a=N(String(m[2]||m[1]).replace(/,/g,''));if(a>1000) return {pg:p.n,appr:a,line:m[0].replace(/\s+/g,' ').slice(0,90)};}}}return null;}
+function bookTotal(pages){const R=[/MILITARY CONSTRUCTION,\s*ARMY(?:\s+RESERVE|\s+NATIONAL\s+GUARD)?\s+TOTAL\s*\$?\s*(-|[\d,]+)\s+([\d,]+)/i,/Total Military Construction,\s*(?:Defense-Wide|Army(?: National Guard| Reserve)?|Air Force(?: Reserve)?|Air National Guard|Navy Reserve)\s*:?\s+([\d,]{5,})(?:\s+([\d,]{5,}))?/i,/GRAND TOTAL\s*[-–]?\s*(?:FY\s*20\d\d\s*REQUEST)?\s+([\d,]{4,})(?:\s+([\d,]{4,}))?/i,/FY\s*20\d\d\s+(?:APPROPRIATION\s+)?TOTAL\s*:?\s+([\d,]{4,})(?:\s+([\d,]{4,}))?/i,/Total\s*[-–]\s*FY\s*20\d\d Military Construction\s+([\d,]+)\s+([\d,]+)/i];
+ for(const p of pages.slice(0,40)){for(const re of R){const m=String(p.t||'').match(re);if(m){const a=N(String(m[2]||m[1]).replace(/,/g,''));if(a>1000) return {pg:p.n,appr:a,line:m[0].replace(/\s+/g,' ').slice(0,90)};}}}
+ // Army books give no grand total: they print "** TOTAL INSIDE THE UNITED STATES FOR MCA $ auth approp", the same outside the United States and worldwide; their sum is the book total
+ {const f=pages.findIndex(p=>is1391(p));const seen=new Set();let sum=0,pg=0;pages.slice(0,f>0?f:40).forEach(p=>{for(const m of String(p.t||'').replace(/\s+/g,' ').matchAll(/\*\*\s*TOTAL ((?:INSIDE|OUTSIDE) THE UNITED STATES|WORLDWIDE|VARIOUS LOCATIONS) FOR (?:MCA|MCAR|MCNG|MCARNG)\w* \$ ?(-|[\d,]+) ([\d,]+)/g)){const k=m[1];if(seen.has(k)) continue;seen.add(k);sum+=N(m[3].replace(/,/g,''));pg=pg||p.n;}});if(sum>1000) return {pg,appr:sum,line:'sum of '+[...seen].join(', ').toLowerCase()+' totals'};}
+ // otherwise their "TOTAL MCA FOR <state> $ auth approp" lines before the first 1391: their sum is the book total
+ {const f=pages.findIndex(p=>is1391(p));const seen=new Set();let sum=0,pg=0;pages.slice(0,f>0?f:40).forEach(p=>{for(const m of String(p.t||'').replace(/\s+/g,' ').matchAll(/TOTAL (?:MCA|MCAR|MCNG|MCARNG)\w* FOR ([A-Za-z .,'-]+?) \$ ?(-|[\d,]+) ([\d,]+)/g)){const k=m[1].trim();if(seen.has(k)) continue;seen.add(k);sum+=N(m[3].replace(/,/g,''));pg=pg||p.n;}});if(sum>1000) return {pg,appr:sum,line:'sum of '+seen.size+' state totals'};}
+ return null;}
 // DON 1391s print NAVY in block 1 for Marine Corps projects too: a program element ending in M, or a Marine Corps UIC, makes it Marine Corps.
 function donSvc(F,all){const c=SVCN(String(F.component&&F.component.v||''));if(c&&!/^(Navy|Marine Corps)$/.test(c)) return;const pe=String(F.pe&&F.pe.v||'').trim();const u=(String(all||'').match(/UIC\s*:?\s*([MN])\d{4,5}/i)||[])[1]||'';
  const m=/\d{5,7}M$/i.test(pe)||(!/\d{5,7}N$/i.test(pe)&&/^M$/i.test(u));const v=m?'Marine Corps':'Navy';const f=F.component||{};if(c===v){F.component={...f,dsvc:1};return;}F.component={...f,v,how:f.how||'a',page:f.page,dsvc:1,svcWhy:m?'program element '+pe+(u?', UIC '+u:''):''};}
@@ -2070,7 +2076,10 @@ function hnAcct(ins){const t=String(ins||'').toLowerCase();return /korea|pohang|
 // A program line (design, planning and design, unspecified minor construction), not a single project. Navy books print the design line as "PLANNING /DESIGN Design" at "DESIGN UNSPECIFIED, WORLDWIDE LOCATIONS"; either reader's title counts.
 function isProg(F,don,sec){const T=[F.title.v,F.title.a,F.title.b].map(x=>String(x||'').trim()).filter(Boolean);if(/^VARIOUS$/i.test(String(F.number.v||'').trim())) return true;
  if(T.some(t=>/^(PDI:\s*|EDI:\s*)?(design|planning\s*(and|&)\s*design|unspecified\s+minor\s+construction|.*planning\s+and\s+design)$/i.test(t))) return true;
- if(!don||sec==='fh'||sec==='hn') return false;const ins=[F.installation.v,F.installation.a,F.installation.b].join(' ');
+ if(sec==='fh'||sec==='hn') return false;const ins=[F.installation.v,F.installation.a,F.installation.b].join(' ');
+ // every Service: "Unspecified Minor Military Construction" or design at "Worldwide Unspecified" or "Various Locations" is a program line
+ if(T.some(t=>/unspecified\s+minor\s+(military\s+)?construction/i.test(t))||(/\bunspecified\b|\bworldwide\b|\bvarious\b/i.test(ins)&&T.some(t=>/\bdesign\b|\bminor\s+(military\s+)?construction\b/i.test(t)))) return true;
+ if(!don) return false;
  return T.some(t=>/unspecified\s+minor\s+construction|^planning\s*(and|&|\/)\s*design\b/i.test(t))||(/\bunspecified\b.*\bworldwide\b/i.test(ins)&&T.some(t=>/\bdesign\b|\bminor\s+construction\b/i.test(t)));}
 function incOf(t){const m=String(t||'').match(/\bINC(?:REMENT)?\.?\s*(\d+|[IVX]+)\b/i);return m?m[1]:'';}
 // Every word of the book's title is in the project's name (a book abbreviation such as PIPELN counts for PIPELINE), and the book adds no number the name lacks.
@@ -2121,10 +2130,11 @@ async function impFiles(files,pasted){if(IMP&&IMP.busy) return alert('A reading 
  try{for(const f of files){const bk={name:f.name,n0:IMP.items.length,st:'reading',err:''};(IMP.books=IMP.books||[]).push(bk);try{let pages;if(f.pasted) pages=[{n:1,t:f.text,items:[]}];else if(/\.pdf$/i.test(f.name)){bk.scan={skip:IMP_SKIP};pages=await pdfRead(f,say,bk.scan);}else{pages=[{n:1,t:await f.text(),items:[]}];}
    const url=f.pasted?'':URL.createObjectURL(f);IMP.files.push({name:f.name,url,n:pages.length});
    const don=/DEPARTMENT OF THE NAVY/i.test(pages.slice(0,12).map(p=>p.t).join(' '));const SEC=donSecs(pages);bk.don=don;
-   bk.tot=[];if(don) pages.forEach((p,ix)=>{const m=String(p.t||'').match(/Total\s*[-–]\s*FY\s*(20\d\d)\s+Military Construction\s+([\d,]+)\s+([\d,]+)/i);if(m&&/Summary of Locations/i.test(p.t)) bk.tot.push({pg:p.n,sec:SEC[ix],fy:m[1],auth:N(m[2].replace(/,/g,'')),appr:N(m[3].replace(/,/g,''))});});
+   bk.tot=[];if(don) pages.forEach((p,ix)=>{const m=String(p.t||'').match(/Total\s*[-–]\s*FY\s*(20\d\d)\s+Military Construction(?:[^\d\n]{0,70}?Program)?\s+([\d,]+)\s+([\d,]+)/i);if(m&&/Summary of Locations/i.test(p.t)) bk.tot.push({pg:p.n,sec:SEC[ix],fy:m[1],auth:N(m[2].replace(/,/g,'')),appr:N(m[3].replace(/,/g,''))});});
    else{const t0=bookTotal(pages);if(t0) bk.tot.push({...t0,sec:'mcon'});}
    const G=groups(pages,f.name);const pdi=/Pacific\s+Deterrence\s+Initiative/i.test(pages.slice(0,6).map(p=>p.t).join(' '));
-   if(G.length){let i=0;for(const g of G){i++;say('Reading '+f.name+': project '+i+' of '+G.length+(aiOn()?' with two readers':''));const A=readerA(g);let B=null;const loc0=ipLoc(A.o.installation,g.pages[0].t);const skipB=IMP_IP&&['out','alaska','various'].includes(loc0);if(skipB) bk.oneR=(bk.oneR||0)+1;if(aiOn()&&!skipB){try{B=await aiRead(g);}catch(e){if(e&&e.timeout){B={o:{},pg:{},to:true};bk.to=(bk.to||0)+1;}}}
+   if(G.length){let i=0;for(const g of G){i++;say('Reading '+f.name+': project '+i+' of '+G.length+(aiOn()?' with two readers':''));const A=readerA(g);let B=null;const loc0=ipLoc(A.o.installation,g.pages[0].t);// only when the first reader found the number and the amount: a filtered row still counts toward the book total
+     const skipB=IMP_IP&&['out','alaska','various'].includes(loc0)&&!!A.o.number&&!!digI(A.o.cost);if(skipB) bk.oneR=(bk.oneR||0)+1;if(aiOn()&&!skipB){try{B=await aiRead(g);}catch(e){if(e&&e.timeout){B={o:{},pg:{},to:true};bk.to=(bk.to||0)+1;}}}
      const F=await settle(g,A,B,say);let sec=donRow(SEC[g.pages[0].n-1],F,g.pages[0].t);if(don) donSvc(F,g.pages.map(p=>p.t).join('\n'));
      const prog=isProg(F,don,sec);const ip=ipLoc(F.installation.v,g.pages[0].t);const ipOut=IMP_IP&&ip!=='keep';
      const scanPg=[];g.pages.forEach(p=>{if(p.scan) scanPg.push(p.n);});{let n=g.pages[g.pages.length-1].n+1;while(pages[n-1]&&pages[n-1].scan){scanPg.push(n);n++;}}
