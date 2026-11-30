@@ -303,7 +303,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel133',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel134',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -2370,7 +2370,7 @@ function actAcct(s){s=String(s||'');return /army national guard|national guard.*
 const ACT_SYS='You read one page of a U.S. congressional table of military construction projects (an appropriations explanatory statement). The page is an image; an OCR text layer may also be given and may be wrong: trust the image. Return ONLY JSON {"h":["state","account","installation"],"r":[["state","account","installation","title","request","final"]],"t":[["label","request","final"]]}. h: the state or country, the Service or account (ARMY, NAVY AND MARINE CORPS, AIR FORCE, DEFENSE-WIDE, ARMY NATIONAL GUARD, AIR NATIONAL GUARD, ARMY RESERVE, NAVY RESERVE, AIR FORCE RESERVE, FAMILY HOUSING ..., and so on) and the installation in force at the top of the page. r: one array per project line; leave state, account or installation "" when it is the same as the line before. request and final: the two amount columns exactly as printed (thousands), "" when blank or dots. Do not compute or correct numbers. t: every TOTAL or SUBTOTAL line.';
 let ACTS=null;
 function actNum(s){s=String(s||'').trim();if(!s||/^[.\-–—]+$/.test(s)) return 0;const neg=/^\(|^-\d/.test(s);const v=+s.replace(/[^\d]/g,'');return neg?-v:v;}
-function actFY(t){const m=String(t).match(/Appropriations Act,\s*(20\d\d)/i)||String(t).match(/FY\s*(20\d\d)\s*(?:\n\s*)?(?:Request|Budget|Appropriated|Program)/i)||String(t).match(/Fiscal Year (?:\(FY\) )?(20\d\d)/i);return m?+m[1]:0;}
+function actFY(t){const m=String(t).match(/Appropriations\s+Act,\s*(20\d\d)/i)||String(t).match(/FY\s*(20\d\d)\s*(?:\n\s*)?(?:Request|Budget|Appropriated|Program)/i)||String(t).match(/Fiscal Year (?:\(FY\) )?(20\d\d)/i);return m?+m[1]:0;}
 // NDAA §4601: a fixed-width text table – Account, State/Country and Installation, Project Title, FY Request, Authorized.
 function ndaaRows(txt){const t=String(txt).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');const i=t.search(/SEC\.\s*4601\.\s*MILITARY CONSTRUCTION/i);const s=t.slice(i>=0?i:0);const j=s.search(/SEC\.\s*4602\./i);const body=j>0?s.slice(0,j):s;
  const L=body.split('\n');const fy=+((body.match(/FY\s*(20\d\d)\s+(?:Conference|Agreement)?\s*\n?[^\n]*Request/i)||body.match(/FY\s*(20\d\d)/)||[])[1]||0);
@@ -2430,6 +2430,8 @@ async function actRead(files,say){ACTS=ACTS||{books:[]};
   }catch(e){bk.err=e.message;}
   bk.rows.forEach(r=>{r.fy=bk.fy;});ACTS.books=ACTS.books.filter(b=>b.name!==nm);ACTS.books.push(bk);}
  actMatch();}
+// Same installation: the act's installation name shares its main words with the project's.
+function actSameInst(p,r){const w=s=>String(s||'').toLowerCase().replace(/\b(afb|ab|air base|air force base|naval base|nb|base|joint|region|military|reservation|army|airfield|air field|station|the|of|and|camp|fort|marine corps|mcb|mcas|jb|jbphh|hawaii|guam|japan|korea|,)\b/g,' ').split(/[^a-z0-9]+/).filter(x=>x.length>2);const a=w(p.installation),b=w(r.inst);if(!a.length||!b.length) return /pearl harbor|hickam/i.test(p.installation)&&/pearl harbor|hickam/i.test(r.inst)||String(p.installation).toLowerCase().includes(String(r.inst).toLowerCase().slice(0,12));return b.some(x=>a.includes(x));}
 function actPlace(r){return (r.state+' '+r.inst).trim();}
 function actIP(r){return ACT_IP.test(r.state)||ACT_IP.test(r.inst)||ACT_IP.test(r.title)&&/worldwide|various/i.test(r.state);}
 function actCtry(s){return window.CorbelID&&CorbelID.country?CorbelID.country(s):'';}
@@ -2440,7 +2442,8 @@ function actMatch(){if(!ACTS) return;ACTS.books.forEach(bk=>bk.rows.forEach(r=>{
   if(h.length>1&&r.number) h=h.filter(p=>String(p.number||'').replace(/[\s-]/g,'')===String(r.number).replace(/[\s-]/g,''));
   if(h.length>1) h=h.filter(p=>CorbelID.titleSim(bookTitle(p.name),bookTitle(r.title))>=0.5);
   if(h.length===1){r.pid=h[0].id;r.how='requested amount';return;}
-  const t=P.projects.filter(p=>inC(p)&&rq(p).length&&CorbelID.titleSim(bookTitle(p.name),bookTitle(r.title))>=0.8);
+  // a title match must also be at the same installation: two water storage tanks at two Army posts are two projects
+  const t=P.projects.filter(p=>inC(p)&&rq(p).length&&actSameInst(p,r)&&CorbelID.titleSim(bookTitle(p.name),bookTitle(r.title))>=0.8);
   if(t.length===1){r.pid=t[0].id;r.how='title and installation';return;}
   if(r.number){const n=P.projects.filter(p=>inC(p)&&String(p.number||'').replace(/[\s-]/g,'')===String(r.number).replace(/[\s-]/g,''));if(n.length===1){r.pid=n[0].id;r.how='project number';return;}}
   r.how=!r.req&&r.amt>0?'add':'unmatched';}));}
@@ -2450,7 +2453,8 @@ function actApply(){if(!ACTS) return 0;let n=0;const auth=new Set();P.actLoaded=
  ACTS.books.forEach(bk=>{if(!bk.fy||bk.err) return;if(!P.actLoaded[bk.kind].includes(bk.fy)) P.actLoaded[bk.kind].push(bk.fy);
   bk.rows.filter(r=>r.pid&&r.how!=='add'&&r.how!=='unmatched').forEach(r=>{const p=pById(r.pid);if(!p) return;p.funds=p.funds||[];const rq=funds(p).find(l=>+l.fy===r.fy&&l.stage==='requested');const src=rq?rq.src:(r.account||acctKey({src:'MILCON'},p));
    const from=bk.kind==='authorized'?'FY'+String(bk.fy).slice(2)+' NDAA §4601 ('+bk.name+')':bk.name+(r.page?' p.'+r.page:'');
-   const ex=p.funds.find(l=>+l.fy===r.fy&&l.stage===bk.kind&&l.src===src);if(ex){ex.amt=r.amt*1000;ex.from=from;}else p.funds.push({id:uid(),fy:r.fy,src,stage:bk.kind,amt:r.amt*1000,from,note:'Matched on '+r.how});
+   const inc=r.how!=='requested amount'&&bk.rows.some(q=>q!==r&&q.pid===r.pid&&q.how==='requested amount');const note=inc?'Congressional increase':'Matched on '+r.how;
+   const ex=p.funds.find(l=>+l.fy===r.fy&&l.stage===bk.kind&&l.src===src&&(inc?l.note==='Congressional increase'&&l.from===from:l.note!=='Congressional increase'));if(ex){ex.amt=r.amt*1000;ex.from=from;}else p.funds.push({id:uid(),fy:r.fy,src,stage:bk.kind,amt:r.amt*1000,from,note});
    if(bk.kind==='authorized'&&!p.authority&&r.amt>0){p.authority='2802';auth.add(p.id);}n++;});
   log('Act loaded',bk.name+': FY'+bk.fy+' '+(bk.kind==='authorized'?'authorized':'enacted')+' ('+bk.src+'), '+bk.rows.filter(r=>r.pid&&r.how!=='add').length+' Indo-Pacific lines written'+(bk.log.length?'; '+bk.log.join('; '):''));});
  actGaps();save();renderSteps();return n;}
@@ -3119,6 +3123,7 @@ const AUTH=[['2802','10 U.S.C. 2802 – Military construction project authorized
  ['2811','10 U.S.C. 2811 – Repair with O&M funds; repairs over $'+(CorbelLaw.v('repair')/1e6)+'M need the Secretary’s prior approval and a report; no new construction or additions',CorbelLaw.cite('repair')+'; '+CorbelLaw.asof],
  ['2854','10 U.S.C. 2854 – Restore or replace damaged or destroyed facilities; notice above the minor construction amount; O&M replacements capped at $'+(CorbelLaw.v('restoreOM')/1e6)+'M per fiscal year',CorbelLaw.cite('restoreOM')+'; '+CorbelLaw.asof],
  ['IPUMC','INDOPACOM posture minor construction – Commander of INDOPACOM; approved cost under $'+(CorbelLaw.v('ipUmc')/1e6)+'M; notice and a 14-day wait above $'+(CorbelLaw.v('ipNotify')/1e6)+'M; expires 31 Mar 2029',CorbelLaw.cite('ipUmc')+'; '+CorbelLaw.asof],
+ ['RECON','P.L. 119-21 §20013 – military construction project authorized by the reconciliation act (line item in the Armed Services implementation plan); funded from that act, outside the annual MILCON act','P.L. 119-21 §20013 and §20009 via govinfo'],
  ['HN','Host-nation arrangement – built under a bilateral agreement, not US construction authority',''],['OTHER','Other authority','']];
 const AUTHN=k=>(AUTH.find(a=>a[0]===k)||[k,k||'Not set'])[1];
 const PROG=[['requirement','Requirement'],['pom','In the POM'],['fydp','In the FYDP'],['pb','In the President’s Budget'],['authorized','Authorized'],['appropriated','Appropriated'],['obligated','Obligated'],['deferred','Deferred'],['cut','Cut']];
@@ -3172,7 +3177,7 @@ function fundFlags(p){const F=[];const e=est(p)||value(p),auth=N(p.authorized),c
  if(e&&e<=LAW.umc.v&&!auth&&N(p.phase)<=4&&!N(p.award)&&p.authority!=='2805') F.push([0,'At or under the '+M(LAW.umc.v)+' unspecified minor construction ceiling; could go as minor construction rather than a line item.',LAW.umc.cite]);
  if(N(p.fy)&&N(p.fy)<cf&&!N(p.award)&&!L.some(isHN)&&!['deferred','cut'].includes(progOf(p))&&!us.some(l=>SI(l.stage)>=SI('authorized'))) F.push([1,'FY'+p.fy+' has passed with no authorization or appropriation recorded.','']);
  const ps=progOf(p);if(ps==='appropriated'&&!us.some(l=>SI(l.stage)>=SI('appropriated'))&&us.length) F.push([1,'Programming status says appropriated, but no funding line is appropriated.','']);
- if(['2802'].includes(p.authority)&&us.length&&us.every(l=>l.src==='OM')) F.push([1,'Line-item MILCON authority with only O&M funding lines – check the funding path.','']);
+ if(['2802','RECON'].includes(p.authority)&&us.length&&us.every(l=>l.src==='OM')) F.push([1,'Line-item MILCON authority with only O&M funding lines – check the funding path.','']);
  lawOf(p).filter(f=>f[2]!=='umc'||p.authority!=='2805').forEach(f=>F.push([f[0],f[1],CorbelLaw.cite(f[2])]));
  return F;}
 let FX=null;
