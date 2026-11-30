@@ -304,7 +304,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel136',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel137',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1094,7 +1094,7 @@ function healthRaw(p,asOf){let NOPUB=0;const T=P.t,parts=[];const now=asOf||toda
  let overall=ev.reduce((x,y)=>Math.max(x,y.l),-1);if(overall<0) overall=0;let ov=false;
  if(p.override&&p.override.level!==''){overall=N(p.override.level);ov=true;}
  // Unverified: no recent evidence either way – no update in the stale window, or dates passed with no actual recorded – and nothing else wrong.
- const rq=!N(p.award)&&!p.authority&&reqOnly(p);const ag=asOf?[]:actGap(p);const ck=ag.find(g=>g.kind==='check');const ca=!!p.cadd&&!N(p.award);return {overall,parts,stale,needUpd,unv:(stale||needUpd||NOPUB||rq||!!ck||ca)&&overall===0&&!ov,reqOnly:rq,cadd:ca,actCheck:ck?'Check – not found in FY'+String(ck.fy).slice(2)+' act ('+ck.why+')':'',lastDate:lu?lu.date:'',override:ov};}
+ const rq=!N(p.award)&&!p.authority&&reqOnly(p);const ag=asOf?[]:actGap(p);const ck=ag.find(g=>g.kind==='check');const ca=!!(p.cadd||p.radd)&&!N(p.award);return {overall,parts,stale,needUpd,unv:(stale||needUpd||NOPUB||rq||!!ck||ca)&&overall===0&&!ov,reqOnly:rq,cadd:ca,caWhy:p.radd?RADD:CADD,actCheck:ck?'Check – not found in FY'+String(ck.fy).slice(2)+' act ('+ck.why+')':'',lastDate:lu?lu.date:'',override:ov};}
 function updOwner(p){return p.pm||((p.posture||{}).lead?(p.posture.lead+' (Lead Service)'):'')||'the project manager';}
 // ---------- AI commentary through CARL ----------
 function aiOk(){if(window.CARLAI&&CARLAI.state().ok) return true;alert('Sign in again (Face ID) to write with AI, then reload this page.');return false;}
@@ -1569,7 +1569,7 @@ const LV4=LEVEL.concat([UNV]);
 const cnt4=H=>[H.filter(x=>x.h.overall===0&&!x.h.unv).length,H.filter(x=>x.h.overall===1).length,H.filter(x=>x.h.overall===2).length,H.filter(x=>x.h.unv).length];
 // The status a reader sees: Unverified (dates passed with no actual, or no recent update, and nothing else wrong) wins over On track everywhere it is shown.
 function LV(h){return h&&h.unv?{k:'u',n:'Unverified',i:'○',c:'var(--muted,#5f5e5a)'}:LEVEL[(h&&h.overall)||0];}
-function hLabel(h){return h.unv?h.actCheck?h.actCheck:h.cadd?'Unverified – '+CADD:h.reqOnly?'Unverified – '+REQONLY:(h.needUpd?'Unverified – needs an update (dates passed with no actual recorded)':'Unverified – no status update in '+P.t.stale+' days'):LV(h).n;}
+function hLabel(h){return h.unv?h.actCheck?h.actCheck:h.cadd?'Unverified – '+(h.caWhy||CADD):h.reqOnly?'Unverified – '+REQONLY:(h.needUpd?'Unverified – needs an update (dates passed with no actual recorded)':'Unverified – no status update in '+P.t.stale+' days'):LV(h).n;}
 // ---- Capability readiness: each ADAM requirement, its need date, the project that sets its date, and months to spare ----
 function capRows(L){const ids=new Set(L.map(p=>p.id));return adamReqs().map(r=>{const req=(r.links||[]).filter(l=>l.role!=='supports'&&ids.has(l.pid)).map(l=>pById(l.pid)).filter(Boolean);
  const sup=(r.links||[]).filter(l=>l.role==='supports'&&ids.has(l.pid)).map(l=>pById(l.pid)).filter(Boolean);if(!req.length&&!sup.length) return null;
@@ -3310,6 +3310,8 @@ function amtNotPublic(p){return !N(p.award)&&!N(p.obligated)&&!N(p.cwe)&&((N(p.p
 const REQONLY='Authority not yet loaded – budget request only';
 // A congressional add has no Service 1391 behind it: the record is Unverified until a source for scope and cost is attached.
 const CADD='No 1391 – congressional add';
+// A reconciliation-act line item added from the Armed Services implementation plan: no Service 1391 behind it yet.
+const RADD='Mandatory (reconciliation) – no 1391 loaded';
 function authLoaded(y){const L=P.actLoaded||{};if((L.appropriated||[]).includes(+y)||(L.authorized||[]).includes(+y)) return true;return P.projects.some(q=>funds(q).some(l=>+l.fy===+y&&['authorized','appropriated','obligated'].includes(l.stage)));}
 function reqOnly(p){const L=funds(p).filter(l=>!isHN(l));return !!L.length&&L.every(l=>['programmed','requested','authreq'].includes(l.stage))&&!L.some(l=>authLoaded(l.fy));}
 function gateCheck(p){const W=[],B=[];const e=scenCost(p)||est(p)||value(p);const ps=progOf(p);const us=funds(p).filter(l=>!isHN(l));
@@ -3319,7 +3321,7 @@ function gateCheck(p){const W=[],B=[];const e=scenCost(p)||est(p)||value(p);cons
  if(!funds(p).length&&!N(p.programmed)&&!N(p.authorized)){if(plan) W.push(['Not yet funded – normal while the work is still being identified','Funding lines',1]);else if(amtNotPublic(p)) W.push(['Amount not public – the work is under way, so funding exists; confirm the amount from a source','Funding lines',2]);else B.push(['No funding path: no funding line and no programmed amount','Funding lines']);}
  lawOf(p,e).forEach(f=>{if(f[0]===2) B.push([f[1],CorbelLaw.cite(f[2])]);else if(f[0]===1) W.push([f[1],CorbelLaw.cite(f[2])]);});
  if(p.authority==='HN'&&us.length) W.push(['Host-nation authority with US funding lines – check the path','Programming tab']);
- if(p.cadd) W.push([CADD,'Programming tab',1]);
+ if(p.cadd||p.radd) W.push([p.radd?RADD:CADD,'Programming tab',1]);
  if(!p.authority){if(reqOnly(p)) W.push([REQONLY,'Programming tab',1]);else W.push(['No construction authority recorded','Programming tab',plan?1:amtNotPublic(p)?2:0]);}
  GATES.forEach(([k,n])=>{if(n13&&['v1391','pd','design'].includes(k)) return;const g=gateOf(p,k);if(g.st==='blocked') B.push([n+' is blocked'+(g.owner?' ('+g.owner+')':''),'Readiness gate'+(g.src?': '+g.src:'')]);});
  if(!n13){const d=dPct(p);if(d&&d.v<35&&!N(p.award)&&['fydp','pb','authorized','appropriated'].includes(ps)) W.push([reqOnly(p)?'Budget request only – design at '+d.v+'% at submission, short of 35%':'Design at '+d.v+'%, short of the 35% stage normally used to set scope and cost for the budget',D35]);}
