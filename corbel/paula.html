@@ -304,7 +304,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel138',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel139',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1094,7 +1094,7 @@ function healthRaw(p,asOf){let NOPUB=0;const T=P.t,parts=[];const now=asOf||toda
  let overall=ev.reduce((x,y)=>Math.max(x,y.l),-1);if(overall<0) overall=0;let ov=false;
  if(p.override&&p.override.level!==''){overall=N(p.override.level);ov=true;}
  // Unverified: no recent evidence either way – no update in the stale window, or dates passed with no actual recorded – and nothing else wrong.
- const rq=!N(p.award)&&!p.authority&&reqOnly(p);const ag=asOf?[]:actGap(p);const ck=ag.find(g=>g.kind==='check');const ca=!!(p.cadd||p.radd)&&!N(p.award);return {overall,parts,stale,needUpd,unv:(stale||needUpd||NOPUB||rq||!!ck||ca)&&overall===0&&!ov,reqOnly:rq,cadd:ca,caWhy:p.radd?RADD:CADD,actCheck:ck?'Check – not found in FY'+String(ck.fy).slice(2)+' act ('+ck.why+')':'',lastDate:lu?lu.date:'',override:ov};}
+ const rq=!N(p.award)&&!p.authority&&reqOnly(p);const ag=asOf?[]:actGap(p);const ck=ag.find(g=>g.kind==='check');const ca=!!(p.cadd||p.radd)&&!N(p.award);return {overall,parts,stale,needUpd,unv:(stale||needUpd||NOPUB||rq||!!ck||ca)&&overall===0&&!ov,reqOnly:rq,cadd:ca,caWhy:p.radd?RADD:CADD,actCheck:ck?ck.label||'Check – not found in FY'+String(ck.fy).slice(2)+' act ('+ck.why+')':'',lastDate:lu?lu.date:'',override:ov};}
 function updOwner(p){return p.pm||((p.posture||{}).lead?(p.posture.lead+' (Lead Service)'):'')||'the project manager';}
 // ---------- AI commentary through CARL ----------
 function aiOk(){if(window.CARLAI&&CARLAI.state().ok) return true;alert('Sign in again (Face ID) to write with AI, then reload this page.');return false;}
@@ -1760,9 +1760,13 @@ function vProj(){const v=$('#view');const L=filtered().map(p=>({p,h:health(p)}))
  $('#bAdd').onclick=()=>{const mk=(id,core)=>{const p=Object.assign(blankProj(),core||{},id?{id}:{});P.projects.push(p);log('Project added',p.name||'');save();openP(p,'edit');};if(window.MSnewProject) MSnewProject({onMade:mk});else mk();};$('#bImpD').onclick=()=>{VIEW='imp';render();window.scrollTo(0,0);};}
 
 // ---------- one project ----------
+// Related projects (two records for one program, e.g. a phase funded elsewhere) and lines enacted only as part of a program line, shown under the title.
+function relHtml(p){const R=(p.related||[]).map(r=>{const q=pById(r.pid);return q?'<div class="small">Related project: <a href="#" data-rel="'+q.id+'">'+esc(q.name)+(q.number?' ('+esc(q.number)+')':'')+'</a> – '+esc(r.text||'')+'</div>':'';}).join('');
+ const E=(p.funds||[]).filter(l=>l.note===ERC_NOTE).map(l=>'<div class="small">FY'+String(l.fy).slice(2)+' enacted: '+esc(ERC_NOTE)+'</div>').join('');return R+E;}
 function vOne(){const p=CUR;if(!p){VIEW='proj';return render();}const v=$('#view');const h=health(p);
- v.innerHTML='<div class="panel" style="padding-bottom:12px"><div class="row" style="margin-top:0;justify-content:space-between"><div><h2 style="margin:0">'+esc(p.name||'(untitled project)')+'</h2><div class="small">'+esc([p.number,p.to,p.installation,p.service,'Phase '+p.phase+' – '+PHASES[p.phase],p.pm].filter(Boolean).join(' · '))+'</div></div><div>'+chip(h,h.override?' (override)':'')+(h.stale?' <span class="chip n">No update in '+P.t.stale+' days</span>':'')+(window.MS&&MS.has(p.id)?'<div class="noprint" style="margin-top:6px;text-align:right"><span class="small">Open in </span>'+['nora','earl','piper','sophie'].map(t=>'<button class="sm" onclick="MS.openIn(\''+p.id+'\',\''+t+'\')">'+t.toUpperCase()+'</button>').join(' ')+'</div>':'')+'</div></div></div>'+
+ v.innerHTML='<div class="panel" style="padding-bottom:12px"><div class="row" style="margin-top:0;justify-content:space-between"><div><h2 style="margin:0">'+esc(p.name||'(untitled project)')+'</h2><div class="small">'+esc([p.number,p.to,p.installation,p.service,'Phase '+p.phase+' – '+PHASES[p.phase],p.pm].filter(Boolean).join(' · '))+'</div>'+relHtml(p)+'</div><div>'+chip(h,h.override?' (override)':'')+(h.stale?' <span class="chip n">No update in '+P.t.stale+' days</span>':'')+(window.MS&&MS.has(p.id)?'<div class="noprint" style="margin-top:6px;text-align:right"><span class="small">Open in </span>'+['nora','earl','piper','sophie'].map(t=>'<button class="sm" onclick="MS.openIn(\''+p.id+'\',\''+t+'\')">'+t.toUpperCase()+'</button>').join(' ')+'</div>':'')+'</div></div></div>'+
  '<div class="tabs2">'+[['ov','Overview'],['edit','Project data'],['prog','Programming'],['ms','Milestones'],['risk','Risks'],['hist','Updates']].map(([k,t])=>'<button data-t="'+k+'" class="'+(PTAB===k?'on':'')+'">'+t+'</button>').join('')+'<button id="bUp" class="go" style="margin-left:auto">New status update</button></div><div id="pt"></div>';
+ v.querySelectorAll('[data-rel]').forEach(a=>a.onclick=e=>{e.preventDefault();const q=pById(a.dataset.rel);if(q){CUR=q;vOne();}});
  v.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{PTAB=b.dataset.t;vOne();});$('#bUp').onclick=()=>{VIEW='upd';UPD=p.id;render();};
  ({ov:pOv,edit:pEdit,prog:pProg,ms:pMs,risk:pRisk,hist:pHist})[PTAB](p,h);if(PTAB==='ov') recMount(p);const bx=document.getElementById('bAIx');if(bx) bx.onclick=()=>aiExplain(p);}
 // The one project record (shared with every Corbel tool): cost, scope, primary quantity and need date, with where each came from and anything waiting to be settled.
@@ -2458,13 +2462,21 @@ function actApply(){if(!ACTS) return 0;let n=0;const auth=new Set();P.actLoaded=
    const ex=p.funds.find(l=>+l.fy===r.fy&&l.stage===bk.kind&&l.src===src&&(inc?l.note==='Congressional increase'&&l.from===from:l.note!=='Congressional increase'));if(ex){ex.amt=r.amt*1000;ex.from=from;}else p.funds.push({id:uid(),fy:r.fy,src,stage:bk.kind,amt:r.amt*1000,from,note});
    if(bk.kind==='authorized'&&!p.authority&&r.amt>0){p.authority='2802';auth.add(p.id);}n++;});
   log('Act loaded',bk.name+': FY'+bk.fy+' '+(bk.kind==='authorized'?'authorized':'enacted')+' ('+bk.src+'), '+bk.rows.filter(r=>r.pid&&r.how!=='add').length+' Indo-Pacific lines written'+(bk.log.length?'; '+bk.log.join('; '):''));});
- actGaps();save();renderSteps();return n;}
+ actErcip();actGaps();save();renderSteps();return n;}
 // A project requested in a year whose act is loaded, with no enacted line: Watch only if no innocent reason shows.
+// ERCIP: the act funds it as one Defense-Wide program line and DoD picks the projects, so no project is named.
+// A requested ERCIP project counts as enacted when that year's ERCIP line is enacted at or above the request.
+const ERC_NOTE='Enacted as part of the ERCIP program line – project not named in the act';
+function ercLine(y){return (ACTS?ACTS.books:[]).filter(b=>b.kind==='appropriated'&&b.fy===y).flatMap(b=>b.rows.map(r=>({r,b}))).find(x=>/energy resilience (and|\+|&) conserv/i.test(x.r.title)&&!/design/i.test(x.r.title));}
+function actErcip(){let n=0;const L=(P.actLoaded||{}).appropriated||[];P.projects.forEach(p=>{p.funds=p.funds||[];L.forEach(y=>{const rq=p.funds.filter(l=>+l.fy===y&&l.stage==='requested'&&l.src==='ERCIP'&&N(l.amt)>0);if(!rq.length||p.funds.some(l=>+l.fy===y&&l.stage==='appropriated'&&l.note!==ERC_NOTE)) return;
+  const x=ercLine(y);if(!x||x.r.amt<x.r.req) return;const from=x.b.name+(x.r.page?' p.'+x.r.page:'')+' – ERCIP line $'+x.r.amt.toLocaleString()+'K enacted against $'+x.r.req.toLocaleString()+'K requested';
+  rq.forEach(l=>{const ex=p.funds.find(f=>+f.fy===y&&f.stage==='appropriated'&&f.note===ERC_NOTE);if(ex){ex.amt=N(l.amt);ex.from=from}else p.funds.push({id:uid(),fy:y,src:'ERCIP',stage:'appropriated',amt:N(l.amt),from,note:ERC_NOTE});n++;});});});return n;}
 function actGaps(){const G={};const L=(P.actLoaded||{}).appropriated||[];const rowsY=y=>(ACTS?ACTS.books:[]).filter(b=>b.kind==='appropriated'&&b.fy===y).flatMap(b=>b.rows);
  P.projects.forEach(p=>{const F=funds(p);L.forEach(y=>{const rq=F.filter(l=>+l.fy===y&&l.stage==='requested'&&N(l.amt)>0);if(!rq.length||F.some(l=>+l.fy===y&&l.stage==='appropriated')) return;
   const later=F.some(l=>+l.fy>y&&l.stage==='appropriated');const c=p.country;const R=rowsY(y).filter(r=>r.ip&&(!c||actCtry(actPlace(r))===c));
   const other=R.some(r=>!r.pid&&CorbelID.titleSim(bookTitle(p.name),bookTitle(r.title))>=0.5);const inc=/\binc(rement)?\b|\(inc/i.test(p.name)||/[A-Z]$/.test(String(p.number||''))||F.some(l=>/Increment/i.test(l.note||''));
   const erc=F.some(l=>+l.fy===y&&(l.src==='ERCIP'||/ERCIP/i.test(l.note||'')));const rec=rq.every(l=>l.src==='RECON');const why=later?'funded in a later act':erc?'ERCIP, which the act funds as one Defense-Wide line':rec?'requested as reconciliation funding, outside the MILCON act':other?'a line with a different title at the same place':inc&&R.some(r=>CorbelID.titleSim(bookTitle(p.name),bookTitle(r.title))>=0.4)?'an increment the act may fund under its base project':'';
+  const el=erc&&ercLine(y);if(el&&el.r.amt<el.r.req){(G[p.id]=G[p.id]||[]).push({fy:y,kind:'check',why:'ERCIP line cut below request',label:'Check – ERCIP line cut below request'});return;}
   (G[p.id]=G[p.id]||[]).push({fy:y,kind:why?'check':'watch',why});});});P.actGaps=G;return G;}
 function actGap(p){return ((P.actGaps||{})[p.id]||[]);}
 function vAct(){const v=$('#view');const B=ACTS?ACTS.books:[];const yr=y=>'FY'+String(y).slice(2);
