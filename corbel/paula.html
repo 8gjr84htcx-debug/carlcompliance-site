@@ -30,9 +30,13 @@
   restore:function(file){return file.text().then(function(t){var j=JSON.parse(t);if(j.schema!=='corbel-backup-1'||!j.keys) throw new Error('That is not a Corbel backup file');
    var ks=Object.keys(j.keys).filter(function(k){return window.CorbelPF.TOOLKEYS.indexOf(k)>=0;});if(!ks.length) throw new Error('The backup holds no tool data');
    ks.forEach(function(k){s.call(ls,nk(k),j.keys[k]);});return {n:ks.length,saved:j.saved,from:j.portfolio};});}};
+ function vNewer(a,b){var k=function(v){var m=String(v||'').match(/^(\d{4}-\d\d-\d\d)(?:-ip(\d+))?/);return m?[m[1],+(m[2]||0)]:['',0];};var x=k(a),y=k(b);return x[0]>y[0]||(x[0]===y[0]&&x[1]>y[1]);}
  function band(){if(!cur()||document.getElementById('pfband')) return;var d=document.createElement('div');d.id='pfband';
   d.style.cssText='background:#C9A227;color:#10303F;font:600 13px/1.3 "Segoe UI",system-ui,sans-serif;padding:6px 14px;text-align:center;position:relative;z-index:50';
-  var sv=g.call(ls,'pf:'+cur()+':corbel_seeded')||'',sm=sv.match(/^(\d{4})-(\d\d)-(\d\d)/),sv2=(sv.match(/-(ip\d+)$/)||[])[1],sd=sm?' Starting data of '+(+sm[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+sm[2]-1]+' '+sm[1]+(sv2?' ('+sv2+')':'')+'.':'';
+  var sv=g.call(ls,'pf:'+cur()+':corbel_seeded')||'';
+  // Stored data brought up to newer starting data carries that version in its own record: the label follows the data, not the day this browser was first seeded.
+  try{var pa=JSON.parse(g.call(ls,'pf:'+cur()+':paula_project')||'null'),dv=pa&&pa.startingData;if(dv&&vNewer(dv,sv)){sv=dv;s.call(ls,'pf:'+cur()+':corbel_seeded',dv);}}catch(e){}
+  var sm=sv.match(/^(\d{4})-(\d\d)-(\d\d)/),sv2=(sv.match(/-(ip\d+)$/)||[])[1],sd=sm?' Starting data of '+(+sm[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+sm[2]-1]+' '+sm[1]+(sv2?' ('+sv2+')':'')+'.':'';
   d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – Indo-Pacific projects from every Service’s public FY2022 to FY2027 MILCON budget books, for practice; kept apart from your real projects.'+sd:' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
   document.body.insertBefore(d,document.body.firstChild);}
  document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a&&cur()&&!a.hasAttribute('data-no-pf')&&!window.__corbelNoPf){var n=a.getAttribute('download')||'';if(n&&n.indexOf('TEST_')!==0) a.setAttribute('download','TEST_'+n);}},true);
@@ -304,7 +308,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel140',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel141',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1013,7 +1017,11 @@ function quinnFor(p){try{const Q=JSON.parse(localStorage.getItem('quinn_project'
 const EARLY=['requirement','pom','fydp','pb'];
 const authConflict=p=>!!(N(p.authorized)&&p.prog_status&&EARLY.includes(p.prog_status));
 // An incrementally funded project is awarded as one contract, so its award is compared with the authorization of all its increments, not one year's.
-function baseInc(p){const L=(p.funds||[]).filter(l=>l.stage==='authorized'&&N(l.amt)>0);if(new Set(L.map(l=>+l.fy)).size<2) return null;const t=L.reduce((s,l)=>s+N(l.amt),0);return {v:t,lab:'authorized, all increments',kind:'auth'};}
+// An incremental project's base is its whole scope: every increment, authorized where it has been and requested (budget book or 1391) where not yet, future increments included.
+function baseInc(p){const F=(p.funds||[]).filter(l=>N(l.amt)>0&&+l.fy&&!/congressional increase/i.test(l.note||''));const fys=[...new Set(F.map(l=>+l.fy))];
+ const inc=p.incr==='yes'||(p.incr!=='no'&&/\(Inc\)|,\s*Inc\b|\bInc$|\bIncr\s*\d|\bIncrement\b/i.test(String(p.name||'')));if(!inc&&new Set(F.filter(l=>l.stage==='authorized').map(l=>+l.fy)).size<2) return null;if(fys.length<2&&!F.some(l=>l.stage==='authreq')) return null;
+ const sum=st=>fy=>F.filter(l=>+l.fy===fy&&l.stage===st).reduce((t,l)=>t+N(l.amt),0);const t=fys.reduce((v,fy)=>v+Math.max(sum('authorized')(fy),sum('requested')(fy)),0);const ar=Math.max(0,...F.filter(l=>l.stage==='authreq').map(l=>N(l.amt)));
+ return {v:Math.max(t,ar),lab:'total of all increments (authorized, or requested where not yet authorized)',kind:'auth',incr:1};}
 function baseOf(p){const I=baseInc(p);if(I&&I.v>(N(p.authorized)||N(p.programmed))) return I;if(N(p.authorized)&&!authConflict(p)) return {v:N(p.authorized),lab:'authorized',kind:'auth'};if(authConflict(p)) return {v:N(p.authorized),lab:'requested ('+PROGN(p.prog_status).replace(/^In the /,'')+'; an authorized amount is recorded but the status says otherwise)',kind:'conflict'};if(N(p.programmed)){const w=typeof progOf==='function'?PROGN(progOf(p)):'';return {v:N(p.programmed),lab:'programmed'+(w&&w!=='Not set'?' ('+w.replace(/^In the /,'')+')':''),kind:'prog'};}return null;}
 function money(p){const B=baseOf(p);const c=N(p.cwe),aw=N(p.award);let e=N(p.ecc);if(!e&&!aw&&c) e=c;
  const bc=aw||e;const add=B&&bc?Math.max(0,B.v-bc):null;const cur=aw?(c||aw):(c||e);const cmp=!!(B&&cur&&add!=null&&(aw||(c&&c!==e)));
@@ -1069,7 +1077,9 @@ function healthRaw(p,asOf){let NOPUB=0;const T=P.t,parts=[];const now=asOf||toda
   else add('Scope',-1,'Scope not recorded');
  // 4 Cost performance: growth against the baseline, by your thresholds.
  if(b&&hasE){const g=(e-b)/b;const on=' on the '+M(b)+' '+baseLab(p)+' (contract estimate against the '+MN.basis+', the rest of the request carried over)';
-  if(g*100>T.costCrit) add('Cost',2,'Up '+pct(g,1)+on);else if(g*100>T.costWatch) add('Cost',1,'Up '+pct(g,1)+on);else add('Cost',0,(g>=0?'Up ':'Down ')+pct(Math.abs(g),1)+on);}
+  // an award's growth is judged against 10 U.S.C. 2853: up to 25% is within the limit, over 25% needs congressional notification or reprogramming
+  if(MN.basis==='award'){if(g>.25) add('Cost',2,'Cost up '+pct(g,1)+' – over 25%, needs congressional notification or reprogramming'+on);else if(g>.10) add('Cost',1,'Cost up '+pct(g,1)+' – within 2853 limit'+on);else add('Cost',0,(g>=0?'Up ':'Down ')+pct(Math.abs(g),1)+on);}
+  else if(g*100>T.costCrit) add('Cost',2,'Up '+pct(g,1)+on);else if(g*100>T.costWatch) add('Cost',1,'Up '+pct(g,1)+on);else add('Cost',0,(g>=0?'Up ':'Down ')+pct(Math.abs(g),1)+on);}
  else add('Cost',-1,b?'No newer contract estimate than the 1391 yet':'No programmed or authorized amount yet');
  const FF=ffOf(p,asOf),FA=!!ffAct(p)&&FF===ffAct(p).date;if(N(p.phase)>=7&&p.baseline_finish&&FF){const s=dd(p.baseline_finish,FF);const sp=FA?null:spi(p,now);let l=s>T.slipCrit?2:s>T.slipWatch?1:0;let r=(FA?'Finished ':'')+(s>0?dys(s)+' late to baseline':'On or ahead of baseline')+(FA?' (actual completion '+fd(FF)+', from HANK)':'');
   if(sp&&N(p.phase)===7){const l2=sp.spi<T.spiCrit?2:sp.spi<T.spiWatch?1:0;if(l2>l){l=l2;}r+='; '+Math.round(N(p.pct))+'% complete at '+pct(sp.tp)+' of time';}add('Schedule',l,r);}
@@ -1093,6 +1103,7 @@ function healthRaw(p,asOf){let NOPUB=0;const T=P.t,parts=[];const now=asOf||toda
  if(!asOf) actGap(p).filter(g=>g.kind==='watch').forEach(g=>add('Funds',1,'Not funded in the FY'+String(g.fy).slice(2)+' act'));
  if(!asOf) awHealth(p).forEach(([l,r,c])=>parts.push({dim:'Award',l,r,chk:!!c}));
  // cost from an award the matcher found but nobody has confirmed: a question, not a finding
+ if(!asOf&&MN.basis==='award'&&awPreLoad(p)) parts.forEach(x=>{if((x.dim==='Cost'&&x.l>=0||(x.dim==='Legal authority'||x.dim==='Award')&&x.l>=1)&&!/no construction award|Solicitation/.test(x.r)){x.r=AW_PRE+' ('+x.r+')';x.l=-1;x.chk=true;}});
  if(!asOf&&MN.basis==='award'&&awOwn(p).length&&!awConf(p)) parts.forEach(x=>{if((x.dim==='Cost'||x.dim==='Legal authority')&&x.l>=1){x.r=AW_UNC+' ('+x.r+')';x.l=-1;x.chk=true;}});
  const lu=lastUpd(p);const stale=!lu||dd(lu.date,today())>T.stale;
  const ev=parts.filter(x=>!x.upd);const needUpd=parts.some(x=>x.upd);
@@ -2625,7 +2636,7 @@ async function awRun(from,to,say,opt){const t0=Date.now();const items=await awSe
 function awApply(){if(!AW) return 0;let n=0;const S={};
  const put=(p,a,shared)=>{if(p.awardManual===undefined&&!(p.awards||[]).length) p.awardManual=p.award||'';p.awards=p.awards||[];const ex=p.awards.find(x=>x.piid===a.piid);
   const ob=Math.round(a.oblig||a.amt),cu=Math.round(a.cur||a.amt),po=Math.round(a.pot||a.cur||a.amt);
-  const rec={piid:a.piid,parent:a.parent,kind:a.kind,date:a.date,contractor:a.contractor,obligated:ob,current:cu,potential:po,value:cu,how:a.how,src:a.src,dod:a.dod||'',sol:a.sol||'',shared:!!shared,group:shared?a.group.slice():[]};
+  const rec={piid:a.piid,desc:String(a.desc||'').slice(0,240),parent:a.parent,kind:a.kind,date:a.date,contractor:a.contractor,obligated:ob,current:cu,potential:po,value:cu,how:a.how,src:a.src,dod:a.dod||'',sol:a.sol||'',shared:!!shared,group:shared?a.group.slice():[]};
   // a person's tick (or untick) stands across reruns; otherwise the match rule decides
   const dc=(P.awDec||{})[a.piid]||{};
   if(dc.conf!==undefined){rec.confirmed=!!dc.conf;rec.confBy='user';}else if(ex&&ex.confBy==='user'){rec.confirmed=ex.confirmed;rec.confBy='user';}else{rec.confirmed=!!(a.conf&&(!shared||a.pid===p.id||awInstHit(p,a)));rec.confBy=rec.confirmed?'rule':'';}
@@ -2667,12 +2678,15 @@ function awEnacted(p){return (p.funds||[]).filter(l=>l.stage==='appropriated').r
 // Awards that set the project's cost: construction orders after the first loaded act, not shared with another project.
 function awOwn(p){return (p.awards||[]).filter(a=>!a.rejected&&a.kind==='construction'&&!a.prior&&!a.shared);}
 function awConf(p){return awOwn(p).every(a=>a.confirmed);}
+// The project's first increment or its award is from before the FY22 load window (an "FY21 MCON" award, or money before FY22): its cost cannot be judged from what is loaded.
+const AW_PRE='Check – earlier increments not loaded';
+function awPreLoad(p){return (p.funds||[]).some(l=>N(l.amt)>0&&+l.fy&&+l.fy<=2021)||awOwn(p).some(a=>(a.date&&a.date<'2021-10-01')||/\bFY ?(20)?(1\d|2[01])\b/i.test(a.desc||''));}
 const AW_UNC='Check – award vs enacted, match not confirmed';
 // Award evidence from before the load window (FY21 and earlier): the 24-month rule cannot be judged from this load.
 function awPreWin(p,from){from=from||'2021-10-01';return (p.funds||[]).some(l=>N(l.amt)>0&&+l.fy&&+l.fy<=2021)||(p.milestones||[]).some(m=>/award/i.test(m.name)&&m.actual&&m.actual<from)||(p.awards||[]).some(a=>a.prior);}
 function awHealth(p){const R=[];const Ca=(p.awards||[]).filter(a=>!a.rejected&&a.kind==='construction'),C=awOwn(p);const E=awEnacted(p);const f=n=>'$'+(n/1e6).toFixed(1)+'M';
  // current value (base plus exercised options) against every enacted increment to date
- if(C.length&&E>0){const v=C.reduce((t,a)=>t+awCur(a),0);if(v>E*1.25){const t='Construction award '+f(v)+' current value is '+Math.round((v/E-1)*100)+'% over enacted '+f(E)+(new Set((p.funds||[]).filter(l=>l.stage==='appropriated').map(l=>l.fy)).size>1?' (all increments to date)':'')+' (more than 25%, 10 U.S.C. 2853)';
+ const BI=baseInc(p),E1=BI?BI.v:E;if(C.length&&E1>0){const v=C.reduce((t,a)=>t+awCur(a),0);if(v>E1*1.25){const t='Construction award '+f(v)+' current value is '+Math.round((v/E1-1)*100)+'% over '+(BI?'the '+f(E1)+' total of all increments':'enacted '+f(E1))+' (more than 25%, 10 U.S.C. 2853)';
   if(awConf(p)) R.push([1,t]);else R.push([-1,AW_UNC+': '+t,1]);}}
  // an order covering several projects is compared with their enacted amounts together
  const G={};Ca.filter(a=>a.shared&&(a.group||[]).length>1).forEach(a=>{G[a.piid]=a;});Object.values(G).forEach(a=>{const Q=a.group.map(pById).filter(Boolean);const Eg=Q.reduce((t,q)=>t+awEnacted(q),0);const v=awCur(a);

@@ -30,9 +30,13 @@
   restore:function(file){return file.text().then(function(t){var j=JSON.parse(t);if(j.schema!=='corbel-backup-1'||!j.keys) throw new Error('That is not a Corbel backup file');
    var ks=Object.keys(j.keys).filter(function(k){return window.CorbelPF.TOOLKEYS.indexOf(k)>=0;});if(!ks.length) throw new Error('The backup holds no tool data');
    ks.forEach(function(k){s.call(ls,nk(k),j.keys[k]);});return {n:ks.length,saved:j.saved,from:j.portfolio};});}};
+ function vNewer(a,b){var k=function(v){var m=String(v||'').match(/^(\d{4}-\d\d-\d\d)(?:-ip(\d+))?/);return m?[m[1],+(m[2]||0)]:['',0];};var x=k(a),y=k(b);return x[0]>y[0]||(x[0]===y[0]&&x[1]>y[1]);}
  function band(){if(!cur()||document.getElementById('pfband')) return;var d=document.createElement('div');d.id='pfband';
   d.style.cssText='background:#C9A227;color:#10303F;font:600 13px/1.3 "Segoe UI",system-ui,sans-serif;padding:6px 14px;text-align:center;position:relative;z-index:50';
-  var sv=g.call(ls,'pf:'+cur()+':corbel_seeded')||'',sm=sv.match(/^(\d{4})-(\d\d)-(\d\d)/),sv2=(sv.match(/-(ip\d+)$/)||[])[1],sd=sm?' Starting data of '+(+sm[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+sm[2]-1]+' '+sm[1]+(sv2?' ('+sv2+')':'')+'.':'';
+  var sv=g.call(ls,'pf:'+cur()+':corbel_seeded')||'';
+  // Stored data brought up to newer starting data carries that version in its own record: the label follows the data, not the day this browser was first seeded.
+  try{var pa=JSON.parse(g.call(ls,'pf:'+cur()+':paula_project')||'null'),dv=pa&&pa.startingData;if(dv&&vNewer(dv,sv)){sv=dv;s.call(ls,'pf:'+cur()+':corbel_seeded',dv);}}catch(e){}
+  var sm=sv.match(/^(\d{4})-(\d\d)-(\d\d)/),sv2=(sv.match(/-(ip\d+)$/)||[])[1],sd=sm?' Starting data of '+(+sm[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+sm[2]-1]+' '+sm[1]+(sv2?' ('+sv2+')':'')+'.':'';
   d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – Indo-Pacific projects from every Service’s public FY2022 to FY2027 MILCON budget books, for practice; kept apart from your real projects.'+sd:' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
   document.body.insertBefore(d,document.body.firstChild);}
  document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a&&cur()&&!a.hasAttribute('data-no-pf')&&!window.__corbelNoPf){var n=a.getAttribute('download')||'';if(n&&n.indexOf('TEST_')!==0) a.setAttribute('download','TEST_'+n);}},true);
@@ -289,7 +293,7 @@
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel140',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel141',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -405,6 +409,7 @@
  window.CorbelIssues={used:used,open:openPanel,log:openLog,load:load,build:BUILD,snapshot:snapshot,_errs:ERRS};
 })();
 </script>
+
 
 
 
