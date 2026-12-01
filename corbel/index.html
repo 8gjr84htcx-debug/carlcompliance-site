@@ -304,7 +304,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel139',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel140',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -420,6 +420,20 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
  window.CorbelIssues={used:used,open:openPanel,log:openLog,load:load,build:BUILD,snapshot:snapshot,_errs:ERRS};
 })();
 </script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -1031,8 +1045,15 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
   <script>
   (function(){var PF=window.CorbelPF;if(!PF){document.getElementById('pfbar').style.display='none';return;}
    var sel=document.getElementById('pfsel'),rs=document.getElementById('pfreset'),nt=document.getElementById('pfnote'),bar=document.getElementById('pfbar');
+   // The rehearsal description is written from the starting data itself: project and requirement counts, the budget-book years and the version.
+   var IPN='';function ipDesc(){return fetch('/corbel/ipac_portfolio.json',{cache:'no-cache'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j||!j.keys) return;var o=function(v){return typeof v==='string'?JSON.parse(v):v;};
+     var pa=o(j.keys.paula_project)||{},ad=o(j.keys.adam_portfolio)||{},P=pa.projects||[],fy=[];P.forEach(function(p){(p.funds||[]).forEach(function(l){if(+l.fy>2000) fy.push(+l.fy);});});fy.sort();
+     var st={};P.forEach(function(p){(p.funds||[]).forEach(function(l){st[l.stage]=1;});});var amt=[st.appropriated?'enacted':'',st.authorized?'authorized':''].filter(Boolean);
+     var v=(String(j.version||'').match(/-(ip\d+)$/)||[])[1]||j.version||'';
+     IPN=P.length+' projects, '+(ad.reqs||[]).length+' requirements, '+(fy.length?'FY'+fy[0]+(fy[fy.length-1]!==fy[0]?'–FY'+fy[fy.length-1]:'')+' budget books':'public budget books')+(amt.length?', '+amt.join(' and ')+' amounts':'')+(v?', starting data '+v:'')+'.';if(PF.cur()==='ipac') show();}).catch(function(){});}
+   ipDesc();
    function show(){var c=PF.cur(),t=c==='test'||c==='ipac';sel.value=c;rs.hidden=!t;bar.classList.toggle('test',t);
-    nt.textContent=c==='ipac'?'35 real Indo-Pacific posture projects from the public FY2026 and FY2027 budget books (FY2025–2027 funding) (C-1, PDI display and DD 1391s), with eight posture requirements. Need dates and priorities are not public; setting them is part of the practice. Nothing here touches your real projects.':t?'Every tool now opens the sample Indo-Pacific portfolio and one fully worked project. Nothing here touches your real projects.':'Your real projects. Switch to Test for sample data, or to the Indo-Pacific rehearsal to practice on the real public program.';}
+    nt.textContent=c==='ipac'?(IPN||'Indo-Pacific posture projects from the public budget books.')+' Need dates and priorities are not public; setting them is part of the practice. Nothing here touches your real projects.':t?'Every tool now opens the sample Indo-Pacific portfolio and one fully worked project. Nothing here touches your real projects.':'Your real projects. Switch to Test for sample data, or to the Indo-Pacific rehearsal to practice on the real public program.';}
    sel.onchange=function(){var v=sel.value;nt.textContent='Switching…';PF.use(v).then(function(){location.reload();}).catch(function(e){nt.textContent='Could not load that portfolio: '+e.message;sel.value=PF.cur();});};
    rs.onclick=function(){if(!confirm('Put '+PF.name()+' back to its original data? Changes you made in it are lost. Your real projects are not touched.')) return;nt.textContent='Resetting…';PF.reset(PF.cur()).then(function(){location.reload();});};
    document.getElementById('pfbak').onclick=function(){var n=PF.backup();nt.textContent=n?'Backed up '+n+' tool records from '+PF.name()+'. Keep the file somewhere safe; this browser is the only other copy.':'Nothing to back up yet in '+PF.name()+'.';};

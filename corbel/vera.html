@@ -304,7 +304,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel139',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel140',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1213,7 +1213,7 @@ const URLS={};
 async function thumb(id){if(URLS[id]) return URLS[id];const b=await phGet(id);if(!b) return '';URLS[id]=URL.createObjectURL(b);return URLS[id];}
 function vVis(){const a=A();const v=$('#view');const vis=(a.visits||[]).slice().sort((x,y)=>String(y.date).localeCompare(x.date));const cur=vis.find(x=>x.id===VX);
  let h=qc()+'<div class="panel"><h2>Site visits</h2><p class="lead">Pick the site and write what you see. Date, attendees and purpose are filled in; each line of the notes is offered as an observation. Photos stay in this browser. Works without a network once the page is open.</p>'+
-  '<div class="row" style="gap:8px"><select id="vsS" style="width:auto">'+a.sites.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')+'</select><button class="sm go" id="vsA"'+(a.sites.length?'':' disabled')+'>New visit</button></div>'+
+  (!(a.visits||[]).length?'<label class="small">If no site visit will be made, record why: <input id="vsNo" value="'+esc(a.noVisit||'')+'" placeholder="e.g. sites closed to access; assessed from records only"></label>':'')+'<div class="row" style="gap:8px"><select id="vsS" style="width:auto">'+a.sites.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')+'</select><button class="sm go" id="vsA"'+(a.sites.length?'':' disabled')+'>New visit</button></div>'+
   (vis.length?'<table class="ptable" style="margin-top:10px"><tbody>'+vis.map(x=>{const s=a.sites.find(q=>q.id===x.site)||{};return '<tr class="clk" data-vx="'+x.id+'"'+(x.id===VX?' style="background:#eef3f8"':'')+'><td><b>'+fd(x.date)+' – '+esc(s.name||'')+'</b><div class="small">'+esc(x.purpose||'')+'</div></td><td class="small">'+plural((x.obs||[]).length,'observation')+' · '+plural((x.photos||[]).length,'photo')+'</td></tr>';}).join('')+'</tbody></table>':'')+'</div>';
  if(cur){const s=a.sites.find(q=>q.id===cur.site)||{};
   h+='<div class="panel"><h3 style="margin-top:0">'+esc(s.name||'')+' – '+fd(cur.date)+'</h3><div class="grid2"><div><label class="f">Date</label><input type="date" data-vf="date" value="'+esc(cur.date)+'"></div><div style="grid-column:span 2"><label class="f">Attendees</label><input data-vf="att" value="'+esc(cur.att||'')+'"></div><div style="grid-column:1/-1"><label class="f">Purpose</label><input data-vf="purpose" value="'+esc(cur.purpose||'')+'"></div><div style="grid-column:1/-1"><label class="f">Notes – one thing per line</label><textarea rows="6" data-vf="notes">'+esc(cur.notes||'')+'</textarea></div></div>'+
@@ -1223,6 +1223,7 @@ function vVis(){const a=A();const v=$('#view');const vis=(a.visits||[]).slice().
    '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center"><button class="go" id="vTR">Trip report (Word)</button><button class="sm" id="vAI">Draft the trip report from my notes</button><span class="small" id="vAIm"></span><button class="sm" id="vDel" style="margin-left:auto">Delete visit</button></div>'+(cur.draft?'<div class="find" style="margin-top:8px;padding:8px 12px"><b>Draft summary</b> <span class="small">AI-written '+fd(cur.draft.at)+' from your notes; check it before you use it</span><p style="white-space:pre-wrap;margin:4px 0">'+esc(cur.draft.t)+'</p><button class="sm" id="vDX">Remove the draft</button></div>':'')+'</div>';}
  v.innerHTML=h;
  v.querySelectorAll('[data-vx]').forEach(r=>r.onclick=()=>{VX=VX===r.dataset.vx?null:r.dataset.vx;render();});
+ if($('#vsNo')) $('#vsNo').onchange=()=>{a.noVisit=$('#vsNo').value.trim();alog(a.noVisit?'Reason for no site visit recorded':'Reason for no site visit cleared');save();};
  $('#vsA').onclick=()=>{const s=a.sites.find(x=>x.id===$('#vsS').value);if(!s) return;const D=visitDefaults(a,s);const x={id:uid(),date:today(),site:s.id,att:D.att,purpose:D.purpose,notes:'',photos:[],obs:[]};(a.visits=a.visits||[]).push(x);VX=x.id;alog('Visit added: '+s.name);save();render();};
  if(!cur) return;
  // notes update the proposed observations as you type, without redrawing the page under the pointer
@@ -1318,8 +1319,10 @@ function vSch(){const a=A();const v=$('#view');const L=a.scheds||[];const cur=L.
 // ---------- outputs ----------
 const ADVISORY='This assessment is advisory. It records what the evidence shows and recommends action; decisions rest with the government officials who hold that authority.';
 function gate(a){const L=a.findings.filter(isOpen);const noev=L.filter(f=>!(f.ev||[]).length),unk=L.filter(f=>eff(f)==='unk'),noown=L.filter(f=>f.rec&&f.rec.what&&!f.rec.who);
- const miss=[];if(noev.length) miss.push(plural(noev.length,'finding')+' with no evidence');if(unk.length) miss.push(plural(unk.length,'finding')+' not yet known');if(noown.length) miss.push(plural(noown.length,'recommendation')+' with no owner');
- return {miss,block:miss.slice(),noev,unk,noown};}
+ // nothing assessed: no findings, no site visit (and no reason recorded for skipping one), or no schedule read
+ const inc=[];if(!a.findings.length) inc.push('no findings');if(!(a.visits||[]).length&&!String(a.noVisit||'').trim()) inc.push('no site visits (or a recorded reason why none was made)');if(!(a.scheds||[]).length) inc.push('no schedules');
+ const miss=inc.slice();if(noev.length) miss.push(plural(noev.length,'finding')+' with no evidence');if(unk.length) miss.push(plural(unk.length,'finding')+' not yet known');if(noown.length) miss.push(plural(noown.length,'recommendation')+' with no owner');
+ return {miss,block:miss.slice(),noev,unk,noown,inc,incTitle:inc.length?(a.findings.length?'Incomplete':'Incomplete – nothing assessed yet'):''};}
 function issue(a){const snap=a.findings.map(f=>({id:f.id,stmt:f.stmt,site:f.site,area:f.area,r:eff(f),status:f.status||'open',rec:f.rec&&f.rec.what||''}));(a.issued=a.issued||[]).push({at:today(),findings:snap});a.status='issued';alog('Assessment issued');}
 function siteName(a,id){return (a.sites.find(s=>s.id===id)||{}).name||'No site';}
 function ordF(L){return L.slice().sort((x,y)=>RORD.indexOf(eff(x))-RORD.indexOf(eff(y)));}
@@ -1383,7 +1386,7 @@ function preDl(a,go){const g=gate(a);if(!g.miss.length) return go();const o=docu
  document.body.appendChild(o);$('#vgAny').onclick=()=>{o.remove();go();};$('#vgNo').onclick=()=>{o.remove();VIEW='fnd';FF.r='unk';render();};}
 function vOut(){const a=A();const v=$('#view');const g=gate(a);const B=blText(a);
  let h=qc()+'<div class="panel"><h2>Outputs</h2><p class="lead">Every output comes straight from the findings. Downloading never changes the assessment.</p>'+
-  (g.miss.length?'<div class="find" style="padding:8px 12px;margin-bottom:10px"><b>Before this can be issued:</b> '+esc(g.miss.join('; '))+'.</div>':'<p class="pass">Ready to issue: every finding has evidence and every recommendation an owner.</p>')+
+  (g.inc.length?'<div class="find" style="padding:8px 12px;margin-bottom:10px"><b>'+esc(g.incTitle)+'.</b> Missing: '+esc(g.miss.join('; '))+'.</div>':g.miss.length?'<div class="find" style="padding:8px 12px;margin-bottom:10px"><b>Before this can be issued:</b> '+esc(g.miss.join('; '))+'.</div>':'<p class="pass">Ready to issue: every finding has evidence, every recommendation an owner, and '+((a.visits||[]).length?plural(a.visits.length,'site visit')+' recorded':'the reason no site visit was made is recorded')+'.</p>')+
   '<h3>Bottom line</h3><p>'+esc(B.t)+'</p>'+(B.note?'<p class="small">'+esc(B.note)+'</p>':'')+'<div class="row" style="gap:8px;align-items:center"><button class="sm" id="oAI">Write the bottom line with AI</button>'+(a.ai&&!a.ai.check?'<button class="sm" id="oAIx">Use the plain one</button>':'')+'<span class="small" id="oAIm"></span></div>'+
   '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:16px"><button class="go" data-o="rep">Assessment report (Word)</button><button class="go" data-o="deck">Briefing (PowerPoint)</button><button class="go" data-o="wb">Findings workbook (Excel)</button>'+((a.issued||[]).length?'<button data-o="chg">Changes since last assessment (Word)</button>':'')+'<button data-o="all">All three</button></div>'+
   '<p class="small" style="margin-top:12px">'+esc(ADVISORY)+'</p></div>';
