@@ -4,7 +4,8 @@
 // Only hashes of passes and sessions are stored, in CARL's D1 database.
 //
 //   /corbel/_auth?t=PASS&r=/corbel/x   CARL sends the person here with a pass
-//   /corbel/_signout                     ends this Corbel session
+//   /corbel/_signout                     ends this Corbel session, then CARL's
+//   /corbel/_me                          who is signed in, and whether they have CARL
 //   anything else under /corbel/         needs a live session, else -> CARL
 //
 // Settings: DB (D1, CARL's records), CARL_URL (CARL's sign-in site).
@@ -79,8 +80,12 @@ export async function corbelGate(request, env, serve) {
   if (url.pathname === "/corbel/_signout") {
     if (hash) await env.DB.prepare("UPDATE corbel_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL")
       .bind(nowSql(), hash).run();
-    return new Response("Signed out of Corbel.", {
-      status: 200, headers: { "Set-Cookie": cookie("", 0), "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" },
+    // One sign-in for both: ending Corbel's ends CARL's in this browser too.
+    // CARL sends ?from=carl when it has already ended its own.
+    const carl = (env.CARL_URL || "https://carl.carlcompliance.com").replace(/\/$/, "");
+    const next = url.searchParams.get("from") === "carl" ? `${carl}/signin?signin=1` : `${carl}/auth/bye`;
+    return new Response(null, {
+      status: 302, headers: { Location: next, "Set-Cookie": cookie("", 0), "Cache-Control": "no-store" },
     });
   }
 
@@ -88,7 +93,7 @@ export async function corbelGate(request, env, serve) {
   // Checked on every request: the session, the person, their organisation,
   // and that they still have Corbel. Taking any of these away takes effect now.
   const s = await env.DB.prepare(
-    `SELECT s.expires_at, s.last_seen_at, s.revoked_at, s.owner, i.corbel_access, i.disabled_at, o.disabled_at AS org_disabled
+    `SELECT s.expires_at, s.last_seen_at, s.revoked_at, s.owner, i.corbel_access, i.carl_access, i.display_name, i.email, i.disabled_at, o.disabled_at AS org_disabled
        FROM corbel_sessions s JOIN inspectors i ON i.id = s.inspector_id
        LEFT JOIN organisations o ON o.id = i.org_id WHERE s.token_hash = ?`,
   ).bind(hash).first();
@@ -99,6 +104,12 @@ export async function corbelGate(request, env, serve) {
   if (Date.now() - last > RENEW_AFTER_MS) {
     await env.DB.prepare("UPDATE corbel_sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?")
       .bind(nowSql(), sqlTime(Date.now() + SESSION_DAYS * 864e5), hash).run();
+  }
+  // The page's account strip: name, and the switch to CARL for someone who has both.
+  if (url.pathname === "/corbel/_me") {
+    return new Response(JSON.stringify({ name: s.display_name || s.email || "", carl: !!(s.owner || s.carl_access !== 0),
+      carl_url: (env.CARL_URL || "https://carl.carlcompliance.com").replace(/\/$/, "") }),
+      { headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" } });
   }
   return noStore(await serve());
 }
