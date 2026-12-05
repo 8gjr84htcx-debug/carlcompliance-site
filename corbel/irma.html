@@ -319,7 +319,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel145',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel146',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -449,12 +449,12 @@ function sets(r){var x=r&&r.ready&&r.ready.sets;return ['B'].concat(Array.isArra
 function qs(r){var S=sets(r);return LIB.questions.filter(function(q){return S.indexOf(q.g)>=0;});}
 function ans(r,id){return (r&&r.ready&&r.ready.ans&&r.ready.ans[id])||{};}
 function askBy(r,q){if(!/^\d{4}-\d{2}/.test(String(r&&r.need||''))) return '';return ymAdd(String(r.need).slice(0,7),-(LEADMO[q.lead]||12));}
-function evaluate(r,cons,now){var Q=qs(r);now=String(now||new Date().toLocaleDateString('en-CA')).slice(0,7);cons=String(cons||'').slice(0,7);var dI='',dC='',openI=[],openC=[],lim=[],no=[],overdue=[],n=0;
+function evaluate(r,cons,now,projInfra){var Q=qs(r);now=String(now||new Date().toLocaleDateString('en-CA')).slice(0,7);cons=String(cons||'').slice(0,7);var dI='',dC='',openI=[],openC=[],lim=[],no=[],overdue=[],n=0;
  Q.forEach(function(q){var a=ans(r,q.id),st=a.st||'unk';if(st!=='unk') n++;if(st==='na') return;
   if(st==='yes'){var d=String(a.by||'').slice(0,7);if(/^\d{4}-\d{2}$/.test(d)){if(q.eff==='infra') dI=mx(dI,d);else if(q.eff==='cap') dC=mx(dC,d);}return;}
   if(st==='no') no.push(q);if(q.eff==='infra') openI.push(q);else if(q.eff==='cap') openC.push(q);else lim.push(q);
   var ab=askBy(r,q);if(st==='unk'&&ab&&ab<=now) overdue.push(q);});
- var infra=mx(cons,dI),cap=mx(infra,dC);
+ if(projInfra) dI=mx(dI,String(projInfra).slice(0,7));var infra=mx(cons,dI),cap=mx(infra,dC);
  return {Q:Q,n:n,total:Q.length,cons:cons,infra:openI.length||!cons?'':infra,cap:openI.length||openC.length||!cons?'':cap,openI:openI,openC:openC,lim:lim,no:no,overdue:overdue};}
 window.CorbelReady={LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
 </script>
@@ -2000,6 +2000,7 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
   var o={id:p.id,name:p.name,installation:p.installation||'',service:p.service||'',fy:p.fy?'FY'+p.fy:'',phase:PHASE[N(p.phase)]||'',delivery:p.delivery||'',authority:p.authority||'',
    programmed:M(p.programmed),authorized:M(p.authorized),current_estimate:M(p.ecc||p.cwe),award:M(p.award),obligated:M(p.obligated),expended:M(p.expended),
    need_date:fm(p.need_date),completion:F?fd(F.date)+' ('+(F.kind==='actual'?'actual':F.est?'estimate':F.src||F.kind)+')':'none on record',
+   infrastructure_available:p.seq&&N(p.seq.infra_mo)>0?p.seq.infra_mo+' months after construction completes, waiting on '+(p.seq.infra_why||'utilities'):'',
    projected_completion:p.seq&&p.seq.slip>0?fd(p.seq.finish)+', '+Math.round(p.seq.slip/30.4)+' months past forecast once dependencies are counted; chain: '+p.seq.chain+' (computed '+fd(p.seq.at)+')':'',
    depends_on:(p.deps||[]).map(function(d){var q=byId(d.on);return (DEPT[d.type]||'depends on')+' '+(q?q.name:d.on);}),
    outside_dependencies:(p.ext||[]).filter(function(x){return (x.status||'open')!=='met';}).map(function(x){return (EXT[x.type]||x.type)+(x.label?' – '+x.label:'')+(x.need?', needed '+fd(x.need):'')+(x.expect?', expected '+fd(x.expect):'')+(x.status?', '+x.status:'');}),
@@ -2007,7 +2008,9 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
    open_risks:(p.risks||[]).filter(function(r){return (r.status||'open')!=='closed';}).slice(0,4).map(function(r){return r.text||r.title||'';}),
    assessment:vf[p.id]?vf[p.id].problems+' problems, '+vf[p.id].concerns+' concerns'+(vf[p.id].items.length?': '+vf[p.id].items.slice(0,3).join('; '):''):''};
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});
- var reqs=(ad.reqs||[]).map(function(r){var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var R=window.CorbelReady?CorbelReady.evaluate(r,C.cap||'',now):null;
+ function ymA(ym,n){var y=+ym.slice(0,4),m=+ym.slice(5,7)-1+n;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+'-'+String(m+1).padStart(2,'0');}
+ function pInf(r){var best='';(r.links||[]).filter(function(l){return l.role!=='supports';}).forEach(function(l){var p=byId(l.pid);if(!p||!p.seq||!(N(p.seq.infra_mo)>0)||!window.CorbelDates) return;var F=CorbelDates.projFinish(p);if(!F) return;var v=ymA(String(F.date).slice(0,7),N(p.seq.infra_mo));if(v>best) best=v;});return best;}
+ var reqs=(ad.reqs||[]).map(function(r){var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var R=window.CorbelReady?CorbelReady.evaluate(r,C.cap||'',now,pInf(r)):null;
   var o={id:r.id,requirement:r.name,location:r.location||'',need_date:fm(r.need),priority:r.tier||'',command_rank:r.rank||'',if_late:r.consequence||'',lead_service:r.lead||'',effect:r.effect||'',
    projects:(r.links||[]).map(function(l){var q=byId(l.pid);return (q?q.name:l.pid)+' ('+(l.role==='supports'?'supports':'required')+')';}),
    construction_complete:C.cap?fd(C.cap)+(C.est?' (estimate)':''):'unknown',binding_project:C.bind?C.bind.p.name:'',

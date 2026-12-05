@@ -304,7 +304,7 @@
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel145',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel146',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -434,15 +434,18 @@ function sets(r){var x=r&&r.ready&&r.ready.sets;return ['B'].concat(Array.isArra
 function qs(r){var S=sets(r);return LIB.questions.filter(function(q){return S.indexOf(q.g)>=0;});}
 function ans(r,id){return (r&&r.ready&&r.ready.ans&&r.ready.ans[id])||{};}
 function askBy(r,q){if(!/^\d{4}-\d{2}/.test(String(r&&r.need||''))) return '';return ymAdd(String(r.need).slice(0,7),-(LEADMO[q.lead]||12));}
-function evaluate(r,cons,now){var Q=qs(r);now=String(now||new Date().toLocaleDateString('en-CA')).slice(0,7);cons=String(cons||'').slice(0,7);var dI='',dC='',openI=[],openC=[],lim=[],no=[],overdue=[],n=0;
+function evaluate(r,cons,now,projInfra){var Q=qs(r);now=String(now||new Date().toLocaleDateString('en-CA')).slice(0,7);cons=String(cons||'').slice(0,7);var dI='',dC='',openI=[],openC=[],lim=[],no=[],overdue=[],n=0;
  Q.forEach(function(q){var a=ans(r,q.id),st=a.st||'unk';if(st!=='unk') n++;if(st==='na') return;
   if(st==='yes'){var d=String(a.by||'').slice(0,7);if(/^\d{4}-\d{2}$/.test(d)){if(q.eff==='infra') dI=mx(dI,d);else if(q.eff==='cap') dC=mx(dC,d);}return;}
   if(st==='no') no.push(q);if(q.eff==='infra') openI.push(q);else if(q.eff==='cap') openC.push(q);else lim.push(q);
   var ab=askBy(r,q);if(st==='unk'&&ab&&ab<=now) overdue.push(q);});
- var infra=mx(cons,dI),cap=mx(infra,dC);
+ if(projInfra) dI=mx(dI,String(projInfra).slice(0,7));var infra=mx(cons,dI),cap=mx(infra,dC);
  return {Q:Q,n:n,total:Q.length,cons:cons,infra:openI.length||!cons?'':infra,cap:openI.length||openC.length||!cons?'':cap,openI:openI,openC:openC,lim:lim,no:no,overdue:overdue};}
 window.CorbelReady={LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
 </script>
+
+
+
 
 
 
