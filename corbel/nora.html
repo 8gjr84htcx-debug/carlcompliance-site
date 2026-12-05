@@ -319,7 +319,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel143',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel144',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -458,6 +458,7 @@ function evaluate(r,cons,now){var Q=qs(r);now=String(now||new Date().toLocaleDat
  return {Q:Q,n:n,total:Q.length,cons:cons,infra:openI.length||!cons?'':infra,cap:openI.length||openC.length||!cons?'':cap,openI:openI,openC:openC,lim:lim,no:no,overdue:overdue};}
 window.CorbelReady={LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
 </script>
+
 
 
 
@@ -2696,7 +2697,7 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
    projects:(r.links||[]).map(function(l){var q=byId(l.pid);return (q?q.name:l.pid)+' ('+(l.role==='supports'?'supports':'required')+')';}),
    construction_complete:C.cap?fd(C.cap)+(C.est?' (estimate)':''):'unknown',binding_project:C.bind?C.bind.p.name:'',
    construction_vs_need:C.gap==null?'':C.gap>0?C.gap+' months late':C.gap<0?(-C.gap)+' months early':'on the need date',status:{ok:'on track',risk:'at risk',late:'late',none:'no project linked',unk:'dates unknown',noneed:'no need date'}[C.st]||C.st};
-  if(R){o.readiness_answered=R.n+' of '+R.total;o.infrastructure_available=R.infra?fm(R.infra):'not yet known ('+R.openI.length+' infrastructure questions open)';o.capability_available=R.cap?fm(R.cap):'not yet known ('+(R.openI.length+R.openC.length)+' questions open)';
+  if(R){o.readiness_answered=R.n+' of '+R.total;o.infrastructure_available=R.infra?fm(R.infra):'not yet known ('+R.openI.length+' infrastructure questions open)';o.capability_available=R.cap?fm(R.cap):'not yet known ('+(R.openI.length+R.openC.length)+' questions open in total: the '+R.openI.length+' infrastructure questions plus '+R.openC.length+' capability questions)';
    if(R.no.length) o.readiness_no=R.no.map(function(q){return q.id+' '+q.q;});if(R.overdue.length) o.readiness_past_ask_by=R.overdue.length+' questions';if(R.lim.length) o.limits_open=R.lim.length+' questions that would leave the capability limited';
    o.readiness_open_owners=[].concat(R.openI,R.openC).slice(0,12).map(function(q){var a=CorbelReady.ans(r,q.id);return q.id+' ('+(a.owner||q.owner)+')';});}
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});
