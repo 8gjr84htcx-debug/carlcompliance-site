@@ -319,7 +319,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel147',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel148',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -461,7 +461,38 @@ function evaluate(r,cons,now,projInfra){var Q=qs(r);now=String(now||new Date().t
 function hankReady(rid){try{var H=JSON.parse(localStorage.getItem('hank_portfolio')||'null');return (H&&H.ready&&H.ready[rid])||{};}catch(e){return {};}}
 function verify(r){var V=hankReady(r.id),Q=qs(r),n=0,miss=[],no=[],last='';Q.forEach(function(q){var v=V[q.id]||{},ok=(v.st==='present'||v.st==='na')&&String(v.ev||'').trim();if(ok){n++;if(v.at&&v.at>last) last=v.at;}else{miss.push(q);if(v.st==='absent') no.push(q);}});
  return {n:n,total:Q.length,all:Q.length>0&&n===Q.length,last:last,miss:miss,no:no,started:Object.keys(V).length>0};}
-window.CorbelReady={verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
+
+// ---------- capability status: the opening section of the leadership products (PAULA brief and deck, VERA assessment) ----------
+// One rule: construction complete from CorbelDates.capability; infrastructure and capability available from the readiness answers and PAULA's utility stamps.
+function fdx(d){var m=/^(\d{4})-(\d{2})/.exec(String(d||''));return m?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]+' '+m[1]:'';}
+function statusRows(projects,opt){opt=opt||{};var all=opt.all||projects,ids={};(projects||[]).forEach(function(p){ids[p.id]=1;});
+ var byId=function(id){for(var i=0;i<all.length;i++) if(all[i].id===id) return all[i];return null;};var ad=null;try{ad=JSON.parse(localStorage.getItem('adam_portfolio')||'null');}catch(e){}
+ var now=new Date().toLocaleDateString('en-CA');
+ return ((ad&&ad.reqs)||[]).filter(function(r){return (r.links||[]).some(function(l){return ids[l.pid];});}).map(function(r){
+  var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var cons=C.cap?String(C.cap).slice(0,7):'';
+  var pi='',why=[];(r.links||[]).filter(function(l){return l.role!=='supports';}).forEach(function(l){var p=byId(l.pid);if(!p||!p.seq||!(+p.seq.infra_mo>0)) return;var F=CorbelDates.projFinish(p);if(!F) return;var v=ymAdd(String(F.date).slice(0,7),+p.seq.infra_mo);why.push(String(p.seq.infra_why||'utilities').replace(/\s*\([^)]*\)/g,'').replace(/, expected .*$/,''));if(v>pi) pi=v;});
+  var R=evaluate(r,cons,now,pi),V=verify(r);var hold=[];
+  if(C.gap>0) hold.push('Construction '+C.gap+' mo after need'+(C.bind?' ('+C.bind.p.name+')':''));if(pi&&cons&&pi>cons) hold.push('Infrastructure waits on '+why.join('; '));
+  if(R.no.length) hold.push(R.no.length+' readiness No: '+R.no.map(function(q){return q.id;}).join(', '));if(V.no.length) hold.push(V.no.length+' not present at handover');
+  if(R.openI.length+R.openC.length) hold.push((R.openI.length+R.openC.length)+' readiness questions open');
+  var verified=V.all&&C.bind&&C.bind.d&&C.bind.d.kind==='actual';
+  return {r:r,C:C,R:R,V:V,hold:hold,verified:verified,cons:cons};});}
+function statusHTML(rows){if(!rows.length) return '';var g=rows.filter(function(x){return x.C.st==='ok';}),k=rows.filter(function(x){return x.C.st==='risk';}),l=rows.filter(function(x){return x.C.st==='late';}),known=rows.filter(function(x){return x.verified||x.R.cap;});
+ var open=rows.reduce(function(a,x){return a+x.R.openI.length+x.R.openC.length;},0);
+ var T=[['Capabilities',rows.length],['Construction on track',g.length,'#006300'],['Construction at risk',k.length,k.length?'#7a5200':null],['Construction late',l.length,l.length?'#9B2C2C':null],['Capability date known',known.length],['Readiness questions open',open]];
+ var tiles='<table width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:10pt 0 4pt"><tr>'+T.map(function(x){return '<td width="'+Math.floor(100/T.length)+'%" bgcolor="'+CD.tint+'" style="background:'+CD.tint+';border:0.75pt solid '+CD.rule+';padding:7pt 9pt">'+cdP(String(x[0]).toUpperCase(),'margin:0;font-size:7pt;letter-spacing:1.5pt;color:'+CD.mute)+cdP(String(x[1]),'margin:2pt 0 0;font-size:17pt;color:'+(x[2]||CD.navy))+'</td>';}).join('')+'</tr></table>';
+ var bl=(g.length?g.length+' of '+rows.length+' capabilities have construction on or ahead of the need date. ':'')+(k.length?k.length+' '+(k.length===1?'is':'are')+' at risk, up to '+Math.max.apply(null,k.map(function(x){return x.C.gap;}))+' months behind. ':'')+(l.length?l.length+' '+(l.length===1?'is':'are')+' late on construction, the furthest '+Math.max.apply(null,l.map(function(x){return x.C.gap;}))+' months. ':'')+
+  (rows.length-known.length?'For '+(rows.length-known.length)+' of '+rows.length+', the date the force can actually use the capability is not yet known: the readiness questions that would set it are still open, and the data call goes to the owners who can answer them.':'Every capability has a capability date.');
+ var e=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+ var nk='<span style="color:#7a5200">Not yet known</span>';
+ var tbl=cdTable(['Capability','Needed','Construction complete','Infrastructure available','Capability available','What is holding it back'],rows.map(function(x){var C=x.C;return [e(x.r.name)+'<br><span style="font-size:8pt;color:'+CD.mute+'">'+e(x.r.location||'')+'</span>',fdx(x.r.need)||'–',
+  x.cons?fdx(x.cons)+(C.est?' (est.)':'')+(C.gap>0?'<br><span style="color:'+(C.st==='late'?'#9B2C2C':'#7a5200')+'">'+C.gap+' mo '+(C.st==='late'?'late':'behind – at risk')+'</span>':C.gap<0?'<br><span style="color:#006300">'+(-C.gap)+' mo early</span>':''):'–',
+  x.R.infra?fdx(x.R.infra):nk,x.verified?'<b style="color:#006300">Verified at handover</b>':x.R.cap?fdx(x.R.cap):nk,e(x.hold.join('; ')||'Nothing recorded')];}),['22%','9%','14%','14%','14%','27%']);
+ var good=g.map(function(x){return e(x.r.name)+': construction '+(x.C.gap<0?(-x.C.gap)+' months ahead of':'on')+' the need date'+(x.R.n?'; '+x.R.n+' of '+x.R.total+' readiness questions answered':'')+(x.V.n?'; '+x.V.n+' verified at handover':'');});
+ return cdH('Capability status')+tiles+cdP(bl)+tbl+(good.length?cdP('<b>Going well:</b> '+good.join('; ')+'.','margin:6pt 0 0'):'')+
+  cdP('Construction complete is the latest required project. Infrastructure available waits on utilities and the infrastructure readiness questions; capability available waits on every readiness question. Unknown is never shown as ready, and the operating command declares each capability available.','margin:6pt 0 10pt;font-size:8pt;color:'+CD.mute);}
+function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name,fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo '+(C.st==='late'?'late':'behind')+')':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',x.R.infra?fdx(x.R.infra):'Not yet known',x.verified?'Verified at handover':x.R.cap?fdx(x.R.cap):'Not yet known',x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
+window.CorbelReady={statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
 </script>
 
 
