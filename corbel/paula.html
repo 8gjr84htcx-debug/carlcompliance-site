@@ -323,7 +323,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel151',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel152',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1769,7 +1769,7 @@ function deckPosture(){const C=PX.C;const L=filtered();const H=L.map(p=>({p,h:he
  const ids=new Set(L.map(p=>p.id));const G=REG().items.filter(i=>(!i.pid||ids.has(i.pid))&&courtOf(i)==='gov'&&i.status!=='closed').sort((a,b)=>String(a.due||'9').localeCompare(String(b.due||'9')));
  const FC=fundChanges(L);const D=pxDeck('Posture','Posture Construction Status',scopeText()+'  ·  as of '+fd(today()));
  const risk=R.filter(x=>x.st===2||x.st===1);const mtxt=x=>x.st<0?(x.need?'No schedule':'No need date'):x.O?CorbelReady.label(x.O):x.spare<0?(-x.spare)+' mo late':x.spare+' mo spare';const mcol=x=>x.st===2?C.red:x.st===1?C.amber:x.st===0?C.green:C.grey||'5F5E5A';
- const blkR=risk.filter(x=>x.O&&x.O.st==='blocked'),lateR=risk.filter(x=>x.st===2&&!(x.O&&x.O.st==='blocked')),atR=risk.filter(x=>x.st===1),nN=R.filter(x=>x.need).length,capL=x=>x.r.name+' ('+mtxt(x)+', set by '+(x.bind?x.bind.p.name+(x.basis&&x.basis.kind?' – '+CorbelDates.KIND[x.basis.kind]:''):'–')+')'+(x.cap&&x.cap.any?' – capacity: '+x.cap.lines.map(L=>L.line).join('; '):'');
+ const blkR=risk.filter(x=>x.O&&x.O.st==='blocked'),lateR=risk.filter(x=>x.st===2&&!(x.O&&x.O.st==='blocked')),atR=risk.filter(x=>x.st===1),nN=R.filter(x=>x.need).length,capL=x=>x.r.name+' ('+mtxt(x)+(x.O&&x.O.st==='blocked'?'':', set by '+(x.bind?x.bind.p.name+(x.basis&&x.basis.kind?' – '+CorbelDates.KIND[x.basis.kind]:''):'–'))+')'+(x.cap&&x.cap.any?' – capacity: '+x.cap.lines.map(L=>L.line).join('; '):'');
  const bl=[risk.length?'Of '+nN+' capabilities with need dates, '+[lateR.length?lateR.length+' '+(lateR.length===1?'is':'are')+' late'+(lateR.length>3?', including':':')+' '+lateR.slice(0,3).map(capL).join('; '):'',blkR.length?blkR.length+' '+(blkR.length===1?'is':'are')+' blocked by a No on a question that sets a date'+(blkR.length>3?', including':':')+' '+blkR.slice(0,3).map(capL).join('; '):'',atR.length?atR.length+' '+(atR.length===1?'is':'are')+' at risk: '+atR.slice(0,3).map(capL).join('; '):''].filter(Boolean).join('; and ')+'.':R.filter(x=>x.need).length?'No capability with a need date is forecast late.':'Need dates are not yet set for the posture requirements.',
   G.length?G.length+' decision'+(G.length>1?'s':'')+' or request'+(G.length>1?'s are':' is')+' waiting on the Government.':'Nothing is waiting on the Government.',
   (()=>{const pu=R.reduce((a,x)=>a+(x.O&&x.O.R&&x.O.R.pastU?x.O.R.pastU.length:0),0);return pu?pu+' readiness question'+(pu>1?'s are':' is')+' still unanswered after the project milestone passed – the highest risk in the record, because the decision should already have been made.':'';})(),
