@@ -319,7 +319,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel146',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel147',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -456,8 +456,15 @@ function evaluate(r,cons,now,projInfra){var Q=qs(r);now=String(now||new Date().t
   var ab=askBy(r,q);if(st==='unk'&&ab&&ab<=now) overdue.push(q);});
  if(projInfra) dI=mx(dI,String(projInfra).slice(0,7));var infra=mx(cons,dI),cap=mx(infra,dC);
  return {Q:Q,n:n,total:Q.length,cons:cons,infra:openI.length||!cons?'':infra,cap:openI.length||openC.length||!cons?'':cap,openI:openI,openC:openC,lim:lim,no:no,overdue:overdue};}
-window.CorbelReady={LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
+// At handover the same questions are asked again: is it there? HANK keeps those answers (hank_portfolio.ready[requirement id][question id]).
+// Present counts only with evidence; Not applicable counts with a reason.
+function hankReady(rid){try{var H=JSON.parse(localStorage.getItem('hank_portfolio')||'null');return (H&&H.ready&&H.ready[rid])||{};}catch(e){return {};}}
+function verify(r){var V=hankReady(r.id),Q=qs(r),n=0,miss=[],no=[],last='';Q.forEach(function(q){var v=V[q.id]||{},ok=(v.st==='present'||v.st==='na')&&String(v.ev||'').trim();if(ok){n++;if(v.at&&v.at>last) last=v.at;}else{miss.push(q);if(v.st==='absent') no.push(q);}});
+ return {n:n,total:Q.length,all:Q.length>0&&n===Q.length,last:last,miss:miss,no:no,started:Object.keys(V).length>0};}
+window.CorbelReady={verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
 </script>
+
+
 
 
 
@@ -776,7 +783,7 @@ const LCAT=[['req','Requirement','NORA'],['alt','Alternatives and economics','EA
 // ---------- state ----------
 const DEF={schema:'hank-1',items:{},lessons:[],me:'',warn:60,log:[]};
 let G=load()||JSON.parse(JSON.stringify(DEF));let VIEW='list',CUR=null,TAB='dates';
-function load(){try{const j=JSON.parse(localStorage.getItem('hank_portfolio')||'null');if(j){j.items=j.items||{};j.lessons=j.lessons||[];j.log=j.log||[];j.warn=j.warn||60;}return j;}catch(e){return null;}}
+function load(){try{const j=JSON.parse(localStorage.getItem('hank_portfolio')||'null');if(j){j.items=j.items||{};j.ready=j.ready||{};j.lessons=j.lessons||[];j.log=j.log||[];j.warn=j.warn||60;}return j;}catch(e){return null;}}
 let saveT=null;
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('hank_portfolio',JSON.stringify(G));
  // Lessons go to a shared list the other Corbel tools can read.
@@ -845,8 +852,24 @@ function vList(){const v=$('#view');const P=projects().filter(inClose).sort((a,b
  $('#addP').onchange=e=>{if(!e.target.value) return;rec(projects().find(p=>p.id===e.target.value));log('Project added to close-out');save();vList();renderSteps();};}
 function vOne(){const v=$('#view');const p=CUR;if(!p){VIEW='list';return render();}const r=rec(p);const g=progress(p);
  v.innerHTML='<div class="panel" style="padding-bottom:12px"><h2 style="margin:0">'+esc(p.name)+'</h2><div class="small">'+esc([p.number,p.to,p.installation,p.service].filter(Boolean).join(' · '))+'</div><div class="meter" style="max-width:420px"><b style="width:'+Math.round(g.done/g.n*100)+'%"></b></div><div class="small">Close-out checklist '+g.done+' of '+g.n+'  ·  DD Form 1354: '+dd1354St(r)+'</div>'+
-  '<div class="tabs2" style="margin-top:12px">'+[['dates','Turnover dates'],['chk','Checklist'],['dd','DD Form 1354'],['les','Lessons']].map(([k,t])=>'<button data-t="'+k+'" class="'+(TAB===k?'on':'')+'">'+t+'</button>').join('')+'</div></div><div id="pt"></div>';
- v.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;vOne();});({dates:tDates,chk:tChk,dd:tDD,les:tLes})[TAB](p,r);}
+  '<div class="tabs2" style="margin-top:12px">'+[['dates','Turnover dates'],['chk','Checklist'],['cap','Capability readiness'],['dd','DD Form 1354'],['les','Lessons']].map(([k,t])=>'<button data-t="'+k+'" class="'+(TAB===k?'on':'')+'">'+t+'</button>').join('')+'</div></div><div id="pt"></div>';
+ v.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;vOne();});({dates:tDates,chk:tChk,cap:tCap,dd:tDD,les:tLes})[TAB](p,r);}
+// ---------- capability readiness at handover: the questions ADAM asked at the start, asked again – is it there? ----------
+// Answers are kept here (G.ready[requirement id][question id]) and read by ADAM, the chat and the reports. Present needs evidence; a planned Yes is never proof.
+const HV=[['','Not checked'],['present','Present – verified'],['absent','Not present'],['na','Not applicable']];
+function capReqs(p){let a=null;try{a=JSON.parse(localStorage.getItem('adam_portfolio')||'null');}catch(e){}return ((a&&a.reqs)||[]).filter(r=>(r.links||[]).some(l=>l.pid===p.id)).map(r=>({r,role:((r.links||[]).find(l=>l.pid===p.id)||{}).role==='supports'?'supports':'required'}));}
+function tCap(p,rr){const t=$('#pt');const R=capReqs(p);G.ready=G.ready||{};
+ if(!window.CorbelReady){t.innerHTML='<div class="panel"><p>The readiness questions could not be loaded.</p></div>';return;}
+ t.innerHTML='<div class="panel"><h3 style="margin-top:0">Capability readiness at handover</h3><p class="small">A finished building is not a finished capability. These are the questions asked when the capability was planned (in ADAM), asked again now: <i>is it there?</i> Mark <b>Present</b> only with evidence – a test or commissioning report, a signed form, an approval, an agreement. Anything left unchecked stays open, and only the operating command declares the capability available.</p>'+
+  (R.length?R.map(({r,role})=>{const V=CorbelReady.verify(r);const A=G.ready[r.id]||{};
+   return '<div style="border-top:1px solid #e5e4df;margin-top:12px;padding-top:10px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>'+esc(r.name||'(unnamed requirement)')+'</b><div class="small">'+esc([r.location,r.need?'needed '+fm7(r.need):'','this project '+(role==='supports'?'supports it':'is required for it')].filter(Boolean).join(' · '))+'</div></div><div class="small"><b>Verified '+V.n+' of '+V.total+'</b>'+(V.no.length?' · '+V.no.length+' not present':'')+'</div></div>'+
+    '<table class="ptable" style="margin-top:8px"><thead><tr><th style="width:34%">Question</th><th style="width:18%">Planned (ADAM)</th><th style="width:16%">At handover</th><th>Evidence</th></tr></thead><tbody>'+
+    CorbelReady.qs(r).map(q=>{const pl=CorbelReady.ans(r,q.id);const a=A[q.id]||{};const need=(a.st==='present'||a.st==='na')&&!String(a.ev||'').trim();
+     return '<tr><td><b>'+esc(q.id)+'</b> '+esc(q.q)+'<div class="small" style="color:#666">At handover, present means: '+esc(q.end)+'.</div></td><td class="small">'+esc(({unk:'Unknown',yes:'Yes – planned',no:'No',na:'Not applicable'})[pl.st||'unk'])+(pl.by?' · '+esc(fm7(pl.by)):'')+(pl.ev?'<div style="color:#666">'+esc(pl.ev)+'</div>':'')+'</td>'+
+      '<td><select data-hv="'+r.id+'|'+q.id+'|st" style="width:100%">'+HV.map(([k,n])=>'<option value="'+k+'"'+((a.st||'')===k?' selected':'')+'>'+n+'</option>').join('')+'</select>'+(need?'<div class="small" style="color:#9b2c2c;margin-top:3px">Evidence needed</div>':'')+'</td>'+
+      '<td><input data-hv="'+r.id+'|'+q.id+'|ev" value="'+esc(a.ev||'')+'" placeholder="'+esc(a.st==='na'?'Why it does not apply':'Document, report or approval, with its date')+'" style="width:100%"></td></tr>';}).join('')+'</tbody></table></div>';}).join(''):'<p class="small">No ADAM requirement is linked to this project, so there are no capability questions to check. Link it in ADAM if it delivers a capability.</p>')+'</div>';
+ t.querySelectorAll('[data-hv]').forEach(el=>el.onchange=()=>{const [rid,qid,k]=el.dataset.hv.split('|');const R0=G.ready[rid]=G.ready[rid]||{};const a=R0[qid]=R0[qid]||{};a[k]=el.value.trim();a.at=today();a.pid=p.id;if(k==='st') log('Handover readiness '+(el.value||'cleared'),p.name+': '+qid);save();tCap(p,rr);});}
+function fm7(ym){const m=/^(\d{4})-(\d{2})/.exec(String(ym||''));return m?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]+' '+m[1]:String(ym||'');}
 function dPanel(p){const D=window.CorbelDates;if(!D) return p.forecast_finish?'<p class="small">PAULA forecast completion: '+fd(p.forecast_finish)+'.</p>':'';const R=D.read(p,G).v,I=D.check(p,G),fa=D.finish(p,G);
  const pa=[['v1391','1391 validated'],['award','Contract award'],['ntp','Notice to proceed']].map(([k,n])=>n+' '+(R[k]?fd(R[k].date):'–')).join('  ·  ');
  return '<p class="small" style="margin-top:12px">From PAULA: '+esc(pa)+(p.forecast_finish?'  ·  forecast completion '+fd(p.forecast_finish):'')+'. Completion every tool uses: <b>'+(fa?fd(fa.date)+' ('+esc(fa.src)+')':'–')+'</b>.</p>'+
@@ -1536,7 +1559,7 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
    projects:(r.links||[]).map(function(l){var q=byId(l.pid);return (q?q.name:l.pid)+' ('+(l.role==='supports'?'supports':'required')+')';}),
    construction_complete:C.cap?fd(C.cap)+(C.est?' (estimate)':''):'unknown',binding_project:C.bind?C.bind.p.name:'',
    construction_vs_need:C.gap==null?'':C.gap>0?C.gap+' months late':C.gap<0?(-C.gap)+' months early':'on the need date',status:{ok:'on track',risk:'at risk',late:'late',none:'no project linked',unk:'dates unknown',noneed:'no need date'}[C.st]||C.st};
-  if(R){o.readiness_answered=R.n+' of '+R.total;o.infrastructure_available=R.infra?fm(R.infra):'not yet known ('+R.openI.length+' infrastructure questions open)';o.capability_available=R.cap?fm(R.cap):'not yet known ('+(R.openI.length+R.openC.length)+' questions open in total: the '+R.openI.length+' infrastructure questions plus '+R.openC.length+' capability questions)';
+  if(R){o.readiness_answered=R.n+' of '+R.total;var V=CorbelReady.verify?CorbelReady.verify(r):null;if(V&&V.started){o.verified_at_handover=V.n+' of '+V.total+' questions verified present with evidence (or not applicable)'+(V.no.length?'; not present: '+V.no.map(function(q){return q.id+' '+q.q;}).join('; '):'');if(V.all) o.capability_verified='all readiness questions verified at handover, last on '+fd(V.last)+'; the operating command still declares the capability';}o.infrastructure_available=R.infra?fm(R.infra):'not yet known ('+R.openI.length+' infrastructure questions open)';o.capability_available=R.cap?fm(R.cap):'not yet known ('+(R.openI.length+R.openC.length)+' questions open in total: the '+R.openI.length+' infrastructure questions plus '+R.openC.length+' capability questions)';
    if(R.no.length) o.readiness_no=R.no.map(function(q){return q.id+' '+q.q;});if(R.overdue.length) o.readiness_past_ask_by=R.overdue.length+' questions';if(R.lim.length) o.limits_open=R.lim.length+' questions that would leave the capability limited';
    o.readiness_open_owners=[].concat(R.openI,R.openC).slice(0,12).map(function(q){var a=CorbelReady.ans(r,q.id);return q.id+' ('+(a.owner||q.owner)+')';});}
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});

@@ -304,7 +304,7 @@
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel146',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel147',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -441,8 +441,15 @@ function evaluate(r,cons,now,projInfra){var Q=qs(r);now=String(now||new Date().t
   var ab=askBy(r,q);if(st==='unk'&&ab&&ab<=now) overdue.push(q);});
  if(projInfra) dI=mx(dI,String(projInfra).slice(0,7));var infra=mx(cons,dI),cap=mx(infra,dC);
  return {Q:Q,n:n,total:Q.length,cons:cons,infra:openI.length||!cons?'':infra,cap:openI.length||openC.length||!cons?'':cap,openI:openI,openC:openC,lim:lim,no:no,overdue:overdue};}
-window.CorbelReady={LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
+// At handover the same questions are asked again: is it there? HANK keeps those answers (hank_portfolio.ready[requirement id][question id]).
+// Present counts only with evidence; Not applicable counts with a reason.
+function hankReady(rid){try{var H=JSON.parse(localStorage.getItem('hank_portfolio')||'null');return (H&&H.ready&&H.ready[rid])||{};}catch(e){return {};}}
+function verify(r){var V=hankReady(r.id),Q=qs(r),n=0,miss=[],no=[],last='';Q.forEach(function(q){var v=V[q.id]||{},ok=(v.st==='present'||v.st==='na')&&String(v.ev||'').trim();if(ok){n++;if(v.at&&v.at>last) last=v.at;}else{miss.push(q);if(v.st==='absent') no.push(q);}});
+ return {n:n,total:Q.length,all:Q.length>0&&n===Q.length,last:last,miss:miss,no:no,started:Object.keys(V).length>0};}
+window.CorbelReady={verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
 </script>
+
+
 
 
 

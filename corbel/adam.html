@@ -319,7 +319,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel146',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel147',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -456,7 +456,12 @@ function evaluate(r,cons,now,projInfra){var Q=qs(r);now=String(now||new Date().t
   var ab=askBy(r,q);if(st==='unk'&&ab&&ab<=now) overdue.push(q);});
  if(projInfra) dI=mx(dI,String(projInfra).slice(0,7));var infra=mx(cons,dI),cap=mx(infra,dC);
  return {Q:Q,n:n,total:Q.length,cons:cons,infra:openI.length||!cons?'':infra,cap:openI.length||openC.length||!cons?'':cap,openI:openI,openC:openC,lim:lim,no:no,overdue:overdue};}
-window.CorbelReady={LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
+// At handover the same questions are asked again: is it there? HANK keeps those answers (hank_portfolio.ready[requirement id][question id]).
+// Present counts only with evidence; Not applicable counts with a reason.
+function hankReady(rid){try{var H=JSON.parse(localStorage.getItem('hank_portfolio')||'null');return (H&&H.ready&&H.ready[rid])||{};}catch(e){return {};}}
+function verify(r){var V=hankReady(r.id),Q=qs(r),n=0,miss=[],no=[],last='';Q.forEach(function(q){var v=V[q.id]||{},ok=(v.st==='present'||v.st==='na')&&String(v.ev||'').trim();if(ok){n++;if(v.at&&v.at>last) last=v.at;}else{miss.push(q);if(v.st==='absent') no.push(q);}});
+ return {n:n,total:Q.length,all:Q.length>0&&n===Q.length,last:last,miss:miss,no:no,started:Object.keys(V).length>0};}
+window.CorbelReady={verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
 </script>
 
 
@@ -732,7 +737,7 @@ function capForm(r){const links=(r.links||[]);const caps=r.caps||[];const P=proj
   '<button class="sm" data-ca="'+r.id+'">Add a capacity measure</button></div>';}
 function reqCard(r,P){const e=evalReq(r,P);const t=TIER(r.tier);const ed=OPEN===r.id;
  const head='<div class="row" style="margin:0;justify-content:space-between;align-items:flex-start;gap:10px"><div><h4>'+esc(r.name||'(unnamed requirement)')+'</h4><div class="meta">'+esc([r.location,CLU(r)?CLU(r)+' cluster':'',r.lead?'Lead: '+r.lead:'',r.component,r.program,t[1],N0(r.rank)?'Command rank '+N0(r.rank)+(r.rank_src?'':' (no source)'):'',r.consequence?'If late: '+(CONSQ.find(x=>x[0]===r.consequence)||['',''])[1].split(' – ')[0]:'',r.need?'Needed '+fm(r.need):'No need date'].filter(Boolean).join('  ·  '))+'</div></div><div style="text-align:right">'+chip(e.st)+capChip(capOf(r,P))+
-  (e.cap?'<div class="small" style="margin-top:4px">Capability '+(e.est?'est. '+fm(e.cap)+' (assumed)':fm(e.cap))+(e.gap!=null?' · '+(e.gap>0?e.gap+' mo late':e.gap<0?(-e.gap)+' mo early':'on the date'):'')+'</div>':'')+'</div></div>';
+  (e.cap?'<div class="small" style="margin-top:4px">Construction complete '+(e.est?'est. '+fm(e.cap)+' (assumed)':fm(e.cap))+(e.gap!=null?' · '+(e.gap>0?e.gap+' mo late':e.gap<0?(-e.gap)+' mo early':'on the date'):'')+'</div>':'')+'</div></div>';
  const form=ed?'<div class="form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">'+
   '<div style="grid-column:1/-1"><label class="f">Requirement – the capability needed</label><input data-rf="'+r.id+'|name" value="'+esc(r.name)+'" placeholder="e.g. Dispersed fighter operations from Tinian"></div>'+
   '<div><label class="f">Location</label><input data-rf="'+r.id+'|location" value="'+esc(r.location)+'" placeholder="Installation or island"></div>'+
@@ -784,8 +789,8 @@ function rdDate(d,open){return d?fm(d):'<span style="color:#7a5200">Not yet know
 function rdLine(r,e,P){const R=rdEval(r,e,P);
  return '<div class="small" style="margin-top:6px;display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span><b>Construction complete:</b> '+(R.cons?fm(R.cons)+(e.est?' (est.)':''):'–')+'</span>'+
   '<span><b>Infrastructure available:</b> '+(R.cons?rdDate(R.infra,R.openI.length):'–')+(()=>{const X=rdProjInfra(r,P);return X.d&&R.cons&&X.d>R.cons?' <span class="small" style="color:#666" title="'+esc(X.why.join('; '))+'">(waits on '+esc(X.why.join('; '))+')</span>':'';})()+'</span>'+
-  '<span><b>Capability available:</b> '+(R.cons?rdDate(R.cap,R.openI.length+R.openC.length):'–')+(R.lim.length&&R.cap?' <span class="chip w">Limited – '+R.lim.length+' open</span>':'')+'</span>'+
-  '<span class="chip" style="background:#eef2f4;color:#10303F" title="Questions answered for this capability">Readiness '+R.n+' of '+R.total+'</span>'+
+  '<span><b>Capability available:</b> '+(()=>{const V=CorbelReady.verify(r);return V.all&&e.bind&&e.bind.d&&e.bind.d.done?'<b style="color:#006300">verified at handover '+esc(CorbelDates.fd(V.last))+'</b> (forecast '+(R.cap?fm(R.cap):'not yet known')+')':(R.cons?rdDate(R.cap,R.openI.length+R.openC.length):'–');})()+(R.lim.length&&R.cap?' <span class="chip w">Limited – '+R.lim.length+' open</span>':'')+'</span>'+
+  '<span class="chip" style="background:#eef2f4;color:#10303F" title="Questions answered for this capability">Readiness '+R.n+' of '+R.total+'</span>'+(()=>{const V=CorbelReady.verify(r);return V.started?'<span class="chip" style="background:'+(V.all?'#e3f4e3;color:#006300':'#fdf1d6;color:#7a5200')+'" title="Answered again at handover, in HANK, with evidence">Verified at handover '+V.n+' of '+V.total+(V.no.length?', '+V.no.length+' not present':'')+'</span>':'';})()+
   (R.no.length?'<span class="chip c">'+R.no.length+' No</span>':'')+(R.overdue.length?'<span class="chip w">'+R.overdue.length+' past ask-by</span>':'')+'</div>';}
 function rdPanel(r,e,P){const R=rdEval(r,e,P);const sets=rdSets(r);const sug=rdSuggest(r,P).filter(g=>!sets.includes(g));const decided=!!(r.ready&&Array.isArray(r.ready.sets));const now=today().slice(0,7);
  const head='<div class="row" style="margin:0 0 6px;gap:10px;flex-wrap:wrap;align-items:center"><b style="font-size:13px">Capability readiness</b>'+
@@ -1517,7 +1522,7 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
    projects:(r.links||[]).map(function(l){var q=byId(l.pid);return (q?q.name:l.pid)+' ('+(l.role==='supports'?'supports':'required')+')';}),
    construction_complete:C.cap?fd(C.cap)+(C.est?' (estimate)':''):'unknown',binding_project:C.bind?C.bind.p.name:'',
    construction_vs_need:C.gap==null?'':C.gap>0?C.gap+' months late':C.gap<0?(-C.gap)+' months early':'on the need date',status:{ok:'on track',risk:'at risk',late:'late',none:'no project linked',unk:'dates unknown',noneed:'no need date'}[C.st]||C.st};
-  if(R){o.readiness_answered=R.n+' of '+R.total;o.infrastructure_available=R.infra?fm(R.infra):'not yet known ('+R.openI.length+' infrastructure questions open)';o.capability_available=R.cap?fm(R.cap):'not yet known ('+(R.openI.length+R.openC.length)+' questions open in total: the '+R.openI.length+' infrastructure questions plus '+R.openC.length+' capability questions)';
+  if(R){o.readiness_answered=R.n+' of '+R.total;var V=CorbelReady.verify?CorbelReady.verify(r):null;if(V&&V.started){o.verified_at_handover=V.n+' of '+V.total+' questions verified present with evidence (or not applicable)'+(V.no.length?'; not present: '+V.no.map(function(q){return q.id+' '+q.q;}).join('; '):'');if(V.all) o.capability_verified='all readiness questions verified at handover, last on '+fd(V.last)+'; the operating command still declares the capability';}o.infrastructure_available=R.infra?fm(R.infra):'not yet known ('+R.openI.length+' infrastructure questions open)';o.capability_available=R.cap?fm(R.cap):'not yet known ('+(R.openI.length+R.openC.length)+' questions open in total: the '+R.openI.length+' infrastructure questions plus '+R.openC.length+' capability questions)';
    if(R.no.length) o.readiness_no=R.no.map(function(q){return q.id+' '+q.q;});if(R.overdue.length) o.readiness_past_ask_by=R.overdue.length+' questions';if(R.lim.length) o.limits_open=R.lim.length+' questions that would leave the capability limited';
    o.readiness_open_owners=[].concat(R.openI,R.openC).slice(0,12).map(function(q){var a=CorbelReady.ans(r,q.id);return q.id+' ('+(a.owner||q.owner)+')';});}
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});
