@@ -101,7 +101,7 @@
   if(start&&ISO.test(p.forecast_finish||'')&&p.forecast_finish<start&&!v.subst) out.push({k:'forecast',kind:'order',text:'Forecast completion ('+fd(p.forecast_finish)+') is before notice to proceed ('+fd(start)+')'});
   if(start&&ISO.test(p.baseline_finish||'')&&p.baseline_finish<start) out.push({k:'baseline',kind:'order',text:'Baseline completion ('+fd(p.baseline_finish)+') is before notice to proceed ('+fd(start)+')'});
   if(ph>=8&&!v.subst&&!v.pis) out.push({k:'phase',kind:'phase',text:'The project is in close-out but has no substantial completion or placed-in-service date'});
-  if(ph&&ph<7&&(v.subst||v.pis)) out.push({k:'phase',kind:'phase',text:'Turnover dates are recorded, but the project is still at phase '+ph});
+  if(ph&&ph<8&&(v.subst||v.pis)) out.push({k:'phase',kind:'phase',text:'Completion is recorded ('+(v.subst?'substantial completion '+fd(v.subst.date):'placed in service '+fd(v.pis.date))+'), but the project is still at phase '+ph+(ph===7?' (construction) – move it to close-out':'')});
   if(ph&&ph<6&&(v.ntp||v.award)&&!(+p.award>0)) out.push({k:'phase',kind:'phase',text:(v.ntp?'Notice to proceed':'Contract award')+' is recorded, but the project is still at phase '+ph});
   return out;}
  // Settle a conflict: write the chosen date to every place that holds a value for it.
@@ -323,7 +323,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel150',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel151',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -464,15 +464,15 @@ function confirmOnly(q,M){var m=M&&q.ms&&M[q.ms];return !!(m&&m.passed);}
 // Every question is in one of four states: unanswered (Unknown), No, Yes, Not applicable. "Open" always means unanswered or No – the same count on the cards, the briefs, the data call and the chat.
 // Dates: construction complete is the latest required project. Infrastructure available waits on every infrastructure question and on utilities; capability available waits on those and every capability question.
 // Where a date can't be set yet, the latest date already on record is a floor: "not before". A No on a question that sets a date blocks it.
-function evaluate(r,cons,now,projInfra,M){var Q=qs(r);now=String(now||new Date().toLocaleDateString('en-CA')).slice(0,7);cons=String(cons||'').slice(0,7);var dI='',dC='',openI=[],openC=[],lim=[],no=[],unans=[],overdue=[],assumed=[],confirm=[],n=0;
+function evaluate(r,cons,now,projInfra,M){var Q=qs(r);now=String(now||new Date().toLocaleDateString('en-CA')).slice(0,7);cons=String(cons||'').slice(0,7);var dI='',dC='',openI=[],openC=[],lim=[],no=[],unans=[],overdue=[],assumed=[],confirm=[],pastU=[],n=0;
  Q.forEach(function(q){var a=ans(r,q.id),st=a.st||'unk';if(st!=='unk') n++;if(st==='na') return;
   if(st==='yes'){var d=String(a.by||'').slice(0,7);if(/^\d{4}-\d{2}$/.test(d)){if(q.eff==='infra') dI=mx(dI,d);else if(q.eff==='cap') dC=mx(dC,d);}else if(q.eff!=='partial') assumed.push(q);return;}
   if(st==='no') no.push(q);else unans.push(q);if(q.eff==='infra') openI.push(q);else if(q.eff==='cap') openC.push(q);else lim.push(q);
-  var cf=confirmOnly(q,M);if(cf) confirm.push(q);var ab=askBy(r,q,M);if(!cf&&ab&&ab<=now) overdue.push(q);});
+  var cf=confirmOnly(q,M);if(cf){confirm.push(q);if(st!=='no') pastU.push(q);}var ab=askBy(r,q,M);if(!cf&&ab&&ab<=now) overdue.push(q);});
  if(projInfra) dI=mx(dI,String(projInfra).slice(0,7));var infra=mx(cons,dI),cap=mx(infra,dC);
  var blockI=no.filter(function(q){return q.eff==='infra';}),blockC=no.filter(function(q){return q.eff==='cap';});
  return {Q:Q,n:n,total:Q.length,cons:cons,infra:openI.length||!cons?'':infra,cap:openI.length||openC.length||!cons?'':cap,infraFloor:cons?infra:'',capFloor:cons?cap:'',
-  openI:openI,openC:openC,lim:lim,no:no,unans:unans,open:unans.length+no.length,overdue:overdue,confirm:confirm,M:M||{},assumed:assumed,blockI:blockI,blockC:blockC.concat(blockI)};}
+  openI:openI,openC:openC,lim:lim,no:no,unans:unans,open:unans.length+no.length,overdue:overdue,confirm:confirm,pastU:pastU,M:M||{},assumed:assumed,blockI:blockI,blockC:blockC.concat(blockI)};}
 // At handover the same questions are asked again: is it there? HANK keeps those answers (hank_portfolio.ready[requirement id][question id]).
 // Present counts only with evidence; Not applicable counts with a reason.
 function hankReady(rid){try{var H=JSON.parse(localStorage.getItem('hank_portfolio')||'null');return (H&&H.ready&&H.ready[rid])||{};}catch(e){return {};}}
@@ -484,15 +484,18 @@ function verify(r){var V=hankReady(r.id),Q=qs(r),n=0,miss=[],no=[],last='';Q.for
 var ROLES=LIB.roles||{};
 function clusterOf(r){var t=String(r&&r.location||'').toLowerCase();if(r&&r.cluster) return r.cluster;if(/okinawa|japan|kadena|yokota|yokosuka|sasebo|iwakuni|atsugi|zama|misawa/.test(t)) return 'Japan';if(/philippin|luzon|palawan|basa|subic/.test(t)) return 'Philippines';if(/australia|darwin|tindal|stirling/.test(t)) return 'Australia';if(/korea|humphreys|osan|kunsan/.test(t)) return 'Korea';if(/tinian|saipan|cnmi|rota|micronesia|fsm|yap|palau|marshall|kwajalein|wake/.test(t)) return 'Micronesia';if(/guam|andersen|apra|blaz|marianas/.test(t)) return 'Guam';if(/hawaii|oahu|pearl|schofield|kaneohe|kauai/.test(t)) return 'Hawaii';return 'Other';}
 function inst(r){return String(r&&r.location||'').split(',')[0].trim()||'the installation';}
+// The US organization that answers for the site: a named installation command where the US runs the base; on a partner or host-nation site, the component's US side, for that place.
+var HOSTORG=[[/andersen/,'36th Wing, Andersen AFB'],[/camp blaz|finegayan/,'Marine Corps Base Camp Blaz'],[/naval base guam|apra|polaris/,'Naval Base Guam'],[/guam|marianas/,'Joint Region Marianas'],[/kwajalein/,'US Army Garrison Kwajalein Atoll'],[/wake/,'611th Air Support Group (Wake Island)'],[/yokosuka/,'Commander, Fleet Activities Yokosuka'],[/osan/,'51st Fighter Wing, Osan AB'],[/kadena/,'18th Wing, Kadena AB'],[/yokota/,'374th Airlift Wing, Yokota AB'],[/misawa/,'35th Fighter Wing, Misawa AB'],[/iwakuni/,'MCAS Iwakuni'],[/sasebo/,'Commander, Fleet Activities Sasebo'],[/humphreys/,'US Army Garrison Humphreys'],[/kunsan/,'8th Fighter Wing, Kunsan AB'],[/kaneohe|mcb hawaii/,'Marine Corps Base Hawaii'],[/pearl|hickam/,'Joint Base Pearl Harbor-Hickam'],[/schofield/,'US Army Garrison Hawaii']];
+function hostOrg(r,compN){var l=String(r&&r.location||'').toLowerCase();for(var i=0;i<HOSTORG.length;i++) if(HOSTORG[i][0].test(l)) return HOSTORG[i][1];return compN+' (US side), for '+inst(r);}
 function country(r){var p=String(r&&r.location||'').split(',');return (p[p.length-1]||'').trim();}
 var SVC2COMP={'Air Force':'PACAF','Navy':'PACFLT','Marine Corps':'MARFORPAC','Army':'USARPAC','Space Force':'Space Forces Indo-Pacific'};
 function ownerDefault(r,role,svc){var lead=r.lead||svc||'',comp=r.component&&r.component!=='Other'?r.component:(SVC2COMP[lead]||''),cl=clusterOf(r),loc=String(r.location||'').toLowerCase(),c=country(r);
  var compN=comp||(lead?lead+' component command':'Component command');
- switch(role){case 'comp':return compN;case 'agent':return /army/i.test(lead)||(/army|usarpac/i.test(comp))?'USACE Pacific Ocean Division':'NAVFAC Pacific';case 'inst':return inst(r);
-  case 'util':return cl==='Guam'?'Guam Power Authority and Guam Waterworks Authority':/tinian|saipan|rota|cnmi/.test(loc)?'Commonwealth Utilities Corporation (CNMI)':inst(r)+' utilities';
+ switch(role){case 'comp':return compN;case 'agent':return /army/i.test(lead)||(/army|usarpac/i.test(comp))?'USACE Pacific Ocean Division':'NAVFAC Pacific';case 'inst':return hostOrg(r,compN);
+  case 'util':return cl==='Guam'?'Guam Power Authority; Guam Waterworks Authority':/tinian|saipan|rota|cnmi/.test(loc)?'Commonwealth Utilities Corporation (CNMI)':hostOrg(r,compN)+' – utilities';
   case 'land':return cl==='Guam'?'Real estate office, '+(/army/i.test(lead)?'USACE':'NAVFAC Marianas'):/tinian|saipan|rota|cnmi/.test(loc)?'CNMI government, through the Lead Service real estate office':/hawaii/.test(loc)||cl==='Hawaii'?'Real estate office, '+(/army/i.test(lead)?'USACE':'NAVFAC Hawaii'):(c?c+' host nation, through the Lead Service':'Host nation, through the Lead Service');
-  case 'env':return compN+' environmental office';case 'auth':return inst(r)+' safety and accreditation offices';case 'afops':return inst(r)+' airfield operations';
-  case 'fuel':return compN+' fuels, with the defense fuel supplier';case 'fire':return inst(r)+' fire emergency services';case 'ammo':return compN+' explosives safety office';}return ROLES[role]||role;}
+  case 'env':return compN+' environmental office';case 'auth':return hostOrg(r,compN)+' – safety and accreditation';case 'afops':return hostOrg(r,compN)+' – airfield operations';
+  case 'fuel':return compN+' fuels, with the defense fuel supplier';case 'fire':return hostOrg(r,compN)+' – fire emergency services';case 'ammo':return compN+' explosives safety office';}return ROLES[role]||role;}
 function ownerTable(){try{var a=JSON.parse(localStorage.getItem('adam_portfolio')||'null');return (a&&a.owners)||{};}catch(e){return {};}}
 function owner(r,q,T,svc){var a=ans(r,q.id);if(a.owner&&String(a.owner).trim()) return String(a.owner).trim();T=T||ownerTable();var x=(T[clusterOf(r)]||{})[q.role];if(x&&String(x).trim()) return String(x).trim();return ownerDefault(r,q.role,svc);}
 // ---------- one status for a capability: from the latest known of the three dates, never from construction alone ----------
@@ -523,15 +526,15 @@ function statusRows(projects,opt){opt=opt||{};var all=opt.all||projects,ids={};(
   if(C.gap>0) hold.push('Construction '+C.gap+' mo after need'+(C.bind?' ('+C.bind.p.name+')':''));if(O.PI.d&&O.cons&&O.PI.d>O.cons) hold.push('Infrastructure waits on '+O.PI.why.join('; '));
   if(R.no.length) hold.push('No: '+R.no.map(function(q){return q.id;}).join(', '));if(V.no.length) hold.push(V.no.length+' not present at handover');
   (r.links||[]).filter(function(l){return l.role!=='supports';}).forEach(function(l){var p=byId(l.pid);if(p&&p.fund_short) hold.push('Funding shortfall '+p.fund_short+' ('+p.name+')');});
-  if(R.open) hold.push(R.open+' readiness questions open');
+  if(R.pastU.length) hold.push(R.pastU.length+' unanswered past their project milestone');if(R.open) hold.push(R.open+' readiness questions open');
   return {r:r,C:C,O:O,R:R,V:V,hold:hold,verified:O.verified,cons:O.cons};});}
 function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){return rows.filter(function(x){return x.O.st===s;});};var g=by('ok'),k=by('risk'),l=by('late'),b=by('blocked');
- var open=rows.reduce(function(a,x){return a+x.R.open;},0),past=rows.reduce(function(a,x){return a+x.R.overdue.length;},0);
- var T=[['Capabilities',rows.length],['On track',g.length,'#006300'],['At risk',k.length,k.length?'#7a5200':null],['Late',l.length,l.length?'#9B2C2C':null],['Blocked',b.length,b.length?'#9B2C2C':null],['Readiness questions open',open]];
+ var open=rows.reduce(function(a,x){return a+x.R.open;},0),past=rows.reduce(function(a,x){return a+x.R.overdue.length;},0),pu=rows.reduce(function(a,x){return a+x.R.pastU.length;},0);
+ var T=[['Capabilities',rows.length],['On track',g.length,'#006300'],['At risk',k.length,k.length?'#7a5200':null],['Late',l.length,l.length?'#9B2C2C':null],['Blocked',b.length,b.length?'#9B2C2C':null],['Readiness questions open',open],['Past milestone, unanswered',pu,pu?'#9B2C2C':null]];
  var tiles='<table width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:10pt 0 4pt"><tr>'+T.map(function(x){return '<td width="'+Math.floor(100/T.length)+'%" bgcolor="'+CD.tint+'" style="background:'+CD.tint+';border:0.75pt solid '+CD.rule+';padding:7pt 9pt">'+cdP(String(x[0]).toUpperCase(),'margin:0;font-size:7pt;letter-spacing:1.5pt;color:'+CD.mute)+cdP(String(x[1]),'margin:2pt 0 0;font-size:17pt;color:'+(x[2]||CD.navy))+'</td>';}).join('')+'</tr></table>';
  var so=g.concat(k).filter(function(x){return x.O.kind==='notbefore';}).length;
  var bl=(g.length?g.length+' of '+rows.length+' capabilities are on track'+(so?' ('+so+' of them only so far, with questions still open)':'')+'. ':'')+(k.length?k.length+' '+(k.length===1?'is':'are')+' at risk, with less than '+margin()+' months to spare. ':'')+(l.length?l.length+' '+(l.length===1?'is':'are')+' late, the furthest '+Math.max.apply(null,l.map(function(x){return x.O.gap||0;}))+' months. ':'')+(b.length?b.length+' '+(b.length===1?'is':'are')+' blocked by a No on a question that sets a date. ':'')+
-  open+' readiness questions are open, '+past+' of them past their ask-by date; the data call goes to the owners who can answer them.';
+  open+' readiness questions are open, '+past+' of them past their ask-by date'+(pu?', and '+pu+' still unanswered after their project milestone passed – the highest risk in the record, because the decision should already have been made':'')+'; the data call goes to the owners who can answer them.';
  var e=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
  var col=function(c){return c==='late'?'#9B2C2C':c==='unk'?'#7a5200':c==='ok'?'#1F2A33':CD.mute;};
  var tbl=cdTable(['Capability','Needed','Construction complete','Infrastructure available','Capability available','What is holding it back'],rows.map(function(x){var C=x.C,I=dateText(x.O,'infra'),K=dateText(x.O,'cap');return [e(x.r.name)+'<br><span style="font-size:8pt;color:'+(x.O.st==='late'||x.O.st==='blocked'?'#9B2C2C':x.O.st==='risk'?'#7a5200':CD.mute)+'"><b>'+e(label(x.O))+'</b> · '+e(x.r.location||'')+'</span>',fdx(x.r.need)||'–',
@@ -543,6 +546,8 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
 </script>
+
+
 
 
 
@@ -2802,8 +2807,10 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
   if(O){var R=O.R,V=O.V;o.status=CorbelReady.label(O)+' (status follows the latest known of the three dates)';o.infrastructure_available=CorbelReady.dateText(O,'infra').t;o.capability_available=CorbelReady.dateText(O,'cap').t;
    if(O.PI.d&&O.cons&&O.PI.d>O.cons) o.infrastructure_waits_on=O.PI.why.join('; ');
    o.readiness_answered=R.n+' of '+R.total;o.readiness_open=R.open+' (unanswered '+R.unans.length+', No '+R.no.length+')';o.readiness_past_ask_by=R.overdue.length;
-   o.readiness_no=R.no.map(function(q){return q.id+' '+q.q+' – answered No: not planned';});o.limits_open=R.lim.length;
+   o.readiness_no=R.no.map(function(q){return q.id+' '+q.q+' – answered No: not planned';});o.questions_that_would_limit_the_capability_unanswered=R.lim.length;
    var sv=(function(){var l=(r.links||[]).filter(function(l){return l.role!=='supports';})[0];var q=l&&byId(l.pid);return q?q.service:'';})();o.readiness_open_owners=[].concat(R.openI,R.openC).slice(0,12).map(function(q){return q.id+' ('+CorbelReady.owner(r,q,null,sv)+')';});o.readiness_confirm_only=R.confirm.length+' questions are past their project milestone: confirm they are in the contract or plan';
+   var sh=(r.links||[]).filter(function(l){return l.role!=='supports';}).map(function(l){var q=byId(l.pid);return q&&q.fund_short?q.name+': '+q.fund_short:'';}).filter(Boolean);if(sh.length) o.funding_shortfalls_in_required_projects=sh;
+   if(R.pastU) o.past_milestone_still_unanswered=R.pastU.length+(R.pastU.length?' ('+R.pastU.map(function(q){return q.q;}).slice(0,6).join('; ')+')':'');
    if(V.started){o.verified_at_handover=V.n+' of '+V.total+' verified present with evidence (or not applicable)'+(V.no.length?'; not present: '+V.no.map(function(q){return q.id+' '+q.q;}).join('; '):'');}}
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});
  var pf='';try{pf=localStorage.getItem('corbel_portfolio')||'';}catch(e){}
@@ -2813,6 +2820,7 @@ var SYS=['You answer questions about a MILCON posture portfolio for an analyst w
  'Keep the money ladder straight: validated, programmed, requested, authorized, appropriated, obligated, awarded. Keep risks, issues and decisions apart, each with an owner. Say who owns a decision; never imply the analyst or JPMO makes it. Phrase advice as a recommendation for the person with the authority.',
  'Use ONLY the FACTS given. Copy every number, dollar figure and date exactly as it is written in the FACTS. Never calculate a new figure, never estimate, never fill a gap from general knowledge. If the record does not hold what is asked, say so plainly and say who would have it.',
  'Show what is going well as well as what is not. Be brief and plain: short sentences, the answer first, then the few supporting points. Use en dashes, never em dashes. Do not name any AI, model, vendor or software tool.',
+ 'When asked about a capability\u2019s money, name every funding shortfall in its required projects. Say "questions that would limit the capability are unanswered", never "limits open". A question still unanswered after its project milestone has passed is a high risk, not a routine check.',
  'Never show internal identifiers or field names (for example readiness_past_ask_by); use plain words. A number of 0 in the FACTS is a real zero, not missing data. Reply with JSON only: {"answer":"plain text; use lines starting with - for lists","records":["names of the requirements and projects you used"],"gaps":["anything the record does not hold that the question needed"]}.'].join('\n');
 var HIST=[],BUSY=false;
 var FIG=/\$\s?\d[\d,]*(?:\.\d+)?\s?[KMB]?|\b\d{1,2}\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s\d{4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s\d{4}\b|\b\d+(?:\.\d+)?\s?%|\bFY\s?\d{2,4}\b|\b\d+\smonths?\b/g;
@@ -2827,10 +2835,16 @@ var CSS='#cbAsk{position:fixed;left:16px;bottom:16px;z-index:9998;background:#10
  '.cbm .src{font-size:11.5px;color:#5B6770;margin-top:6px}.cbm .warn{font-size:12px;color:#7a5200;background:#fff3d6;border-radius:4px;padding:4px 6px;margin-top:6px}'+
  '#cbSug{padding:0 14px 6px;display:flex;flex-wrap:wrap;gap:6px}#cbSug button{font:12px system-ui,sans-serif;border:1px solid #c9d1d6;background:#fff;border-radius:14px;padding:4px 9px;cursor:pointer;color:#10303F}'+
  '#cbForm{display:flex;gap:8px;padding:10px 14px;border-top:1px solid #e5e4df}#cbIn{flex:1;resize:none;height:54px;font:14px system-ui,sans-serif;padding:6px;border:1px solid #c9d1d6;border-radius:6px}'+
+ '.cbm .cbY,.cbm .cbN{font:600 12px system-ui,sans-serif;border-radius:6px;padding:4px 12px;cursor:pointer;border:1px solid #10303F}.cbm .cbY{background:#10303F;color:#fff}.cbm .cbN{background:#fff;color:#10303F}'+
  '#cbSend{background:#10303F;color:#fff;border:0;border-radius:6px;padding:0 14px;font-weight:600;cursor:pointer}#cbSend:disabled{opacity:.5}@media print{#cbAsk,#cbPanel{display:none!important}}';
 var SUGS=['What is holding back each capability?','Which projects finish on time but still can’t be used?','Which readiness questions are past their ask-by date, and who owns them?','What is going well in this portfolio?'];
 function add(cls,html){var d=document.createElement('div');d.className='cbm '+cls;d.innerHTML=html;var m=document.getElementById('cbMsgs');m.appendChild(d);m.scrollTop=m.scrollHeight;return d;}
-async function send(q){q=String(q||'').trim();if(!q||BUSY) return;BUSY=true;var bt=document.getElementById('cbSend');bt.disabled=true;document.getElementById('cbIn').value='';
+function consented(){try{return !!sessionStorage.getItem('carl_ai_cui');}catch(e){return false;}}
+// the notice is asked here, in the panel, before anything is sent (the browser's own confirm box would cancel the first click)
+function ask(q){var d=add('a','<p><b>Before this is sent.</b> The question and the portfolio facts go to commercial AI services through CARL. Do not send CUI, classified or other controlled information.</p><p><button type="button" class="cbY">Send</button> <button type="button" class="cbN">Don’t send</button></p>');
+ d.querySelector('.cbY').onclick=function(){try{sessionStorage.setItem('carl_ai_cui','1');}catch(e){}d.remove();send(q);};
+ d.querySelector('.cbN').onclick=function(){d.innerHTML='<p style="color:#5B6770">Nothing was sent.</p>';};}
+async function send(q){q=String(q||'').trim();if(!q||BUSY) return;if(!consented()){ask(q);return;}BUSY=true;var bt=document.getElementById('cbSend');bt.disabled=true;document.getElementById('cbIn').value='';
  add('u',esc(q));var w=add('a','<p style="color:#5B6770">Working on it…</p>');
  try{if(!window.CARLAI) throw new Error('The AI link is not loaded on this page.');var F=facts();if(JSON.stringify(F).length>200000){F.projects.forEach(function(x){delete x.open_risks;delete x.assessment;delete x.readiness_gates;});F.note='Large portfolio: risks, assessments and gates left out of these facts.';}var blob=norm(JSON.stringify(F));
   var user='FACTS (Corbel record, computed by Corbel’s own rules):\n'+JSON.stringify(F)+'\n\n'+(HIST.length?'EARLIER IN THIS CONVERSATION:\n'+HIST.slice(-6).map(function(h){return h.r+': '+h.t;}).join('\n')+'\n\n':'')+'QUESTION: '+q;
