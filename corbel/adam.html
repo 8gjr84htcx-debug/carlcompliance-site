@@ -95,6 +95,9 @@
   if(v.possession&&v.ntp&&v.possession.date<v.ntp.date) out.push({k:'possession',kind:'order',text:'Possession of part of the work ('+fd(v.possession.date)+') is before notice to proceed ('+fd(v.ntp.date)+')'});
   Object.keys(v).forEach(function(k){if(v[k].date>t) out.push({k:k,kind:'future',text:NAME[k]+' is recorded as done on '+fd(v[k].date)+', which is still in the future'});});
   var start=v.ntp&&v.ntp.date;
+  // A forecast completion that has already passed, with no actual recorded, is not a forecast any more.
+  if(!v.subst&&!v.pis&&!v.final&&ISO.test(p.forecast_finish||'')&&p.forecast_finish<t) out.push({k:'forecast',kind:'stale',text:'Forecast completion ('+fd(p.forecast_finish)+') has passed with no actual completion recorded – record the actual date or a new forecast'});
+  if(v.subst&&ISO.test(p.forecast_finish||'')&&p.forecast_finish>v.subst.date) out.push({k:'forecast',kind:'conflict2',text:'Substantial completion is recorded '+fd(v.subst.date)+' ('+v.subst.src+'), but the forecast completion still reads '+fd(p.forecast_finish)+' – update the forecast'});
   if(start&&ISO.test(p.forecast_finish||'')&&p.forecast_finish<start&&!v.subst) out.push({k:'forecast',kind:'order',text:'Forecast completion ('+fd(p.forecast_finish)+') is before notice to proceed ('+fd(start)+')'});
   if(start&&ISO.test(p.baseline_finish||'')&&p.baseline_finish<start) out.push({k:'baseline',kind:'order',text:'Baseline completion ('+fd(p.baseline_finish)+') is before notice to proceed ('+fd(start)+')'});
   if(ph>=8&&!v.subst&&!v.pis) out.push({k:'phase',kind:'phase',text:'The project is in close-out but has no substantial completion or placed-in-service date'});
@@ -114,7 +117,7 @@
  // ---------- one capability date, read the same way by every tool ----------
  // Order of evidence: an actual, then the sequenced projection, then the forecast, then the baseline, then an estimate from the fiscal year.
  // live: the caller's own sequencing result for this project ({pf,slip}), when it has one; otherwise the stamp PAULA saved (p.seq).
- function adamT(){var a=(window.CORBEL_ADAM&&window.CORBEL_ADAM())||load('adam_portfolio')||{};var t=a.t||{};return {build:+t.build>0?+t.build:30,risk:t.risk!=null&&t.risk!==''?+t.risk:6};}
+ function adamT(){var a=(window.CORBEL_ADAM&&window.CORBEL_ADAM())||load('adam_portfolio')||{};var t=a.t||{};return {build:+t.build>0?+t.build:30,risk:t.risk!=null&&t.risk!==''?+t.risk:6,margin:t.margin!=null&&t.margin!==''?+t.margin:3};}
  function bod(p){return (p.milestones||[]).filter(function(m){return m.name==='Beneficial occupancy';})[0]||null;}
  function ymAdd(ym,n){var a=+ym.slice(0,4),b=+ym.slice(5,7)-1+n;a+=Math.floor(b/12);b=((b%12)+12)%12;return a+'-'+String(b+1).padStart(2,'0');}
  // A completion cannot come before the project's award, the start of its fiscal year, or its design completing. A forecast or projection that does is set aside and flagged.
@@ -140,13 +143,14 @@
  function ruleText(){var T=adamT();return 'Completion is taken in this order: '+ORDER_WORDS+' (award by the end of the fiscal year plus '+T.build+' months to build, an assumption you can adjust). Late is counted in days: up to '+T.risk+' months past the need date is at risk; more is late.';}
  // Months late (positive) or early (negative) against a need date, and the one status rule: on time, at risk (late by up to the ADAM window), late.
  function moN(s){return +String(s).slice(0,4)*12+(+String(s).slice(5,7))-1;}
- function capSt(gap){if(gap==null) return 'noneed';var r=adamT().risk;return gap<=0?'ok':gap<=r?'risk':'late';}
+ function capSt(gap){if(gap==null) return 'noneed';var m=adamT().margin;return gap>0?'late':gap>-m?'risk':'ok';}
  // Lateness is counted in days: late by more than the window (6 months by default) is late, so 6 months 26 days is late, not at risk.
  // Months shown: whole months late, rounded up; whole months spare, rounded down.
  function dD(s){s=String(s||'');return s.length===7?s+'-01':s.slice(0,10);}
  function addMo(d,n){var y=+d.slice(0,4),m=+d.slice(5,7)-1+n,dd=+d.slice(8,10);y+=Math.floor(m/12);m=((m%12)+12)%12;var last=new Date(Date.UTC(y,m+1,0)).getUTCDate();return y+'-'+String(m+1).padStart(2,'0')+'-'+String(Math.min(dd,last)).padStart(2,'0');}
  function gapMo(fin,need){if(!fin||!need) return null;var a=Date.parse(dD(fin)),b=Date.parse(dD(need));var d=(a-b)/864e5;var r=d>0?Math.ceil(d/30.4375):-Math.floor(-d/30.4375);return r===0?0:r;}
- function capStD(fin,need){if(!need) return 'noneed';if(!fin) return 'unk';var f=dD(fin),n=dD(need);if(f<=n) return 'ok';return f<=addMo(n,adamT().risk)?'risk':'late';}
+ // Late is any day past the need date. At risk is on time with less than the margin to spare (3 months by default, set in ADAM).
+ function capStD(fin,need){if(!need) return 'noneed';if(!fin) return 'unk';var f=dD(fin),n=dD(need);if(f>n) return 'late';return f>addMo(n,-adamT().margin)?'risk':'ok';}
  // A capability: the latest completion among its required projects sets the date. byId(pid) returns the project; live(pid) the caller's sequencing for it.
  function capability(r,byId,live,H){var L=(r.links||[]).filter(function(l){return l.role!=='supports';}).map(function(l){return byId(l.pid);}).filter(Boolean);
   if(!L.length) return {st:'none',req:[]};var D=L.map(function(p){return {p:p,d:projFinish(p,live?live(p.id):null,H)};}),miss=D.filter(function(x){return !x.d;}),known=D.filter(function(x){return x.d;});
@@ -319,7 +323,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel148',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel149',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -449,50 +453,71 @@ function sets(r){var x=r&&r.ready&&r.ready.sets;return ['B'].concat(Array.isArra
 function qs(r){var S=sets(r);return LIB.questions.filter(function(q){return S.indexOf(q.g)>=0;});}
 function ans(r,id){return (r&&r.ready&&r.ready.ans&&r.ready.ans[id])||{};}
 function askBy(r,q){if(!/^\d{4}-\d{2}/.test(String(r&&r.need||''))) return '';return ymAdd(String(r.need).slice(0,7),-(LEADMO[q.lead]||12));}
-function evaluate(r,cons,now,projInfra){var Q=qs(r);now=String(now||new Date().toLocaleDateString('en-CA')).slice(0,7);cons=String(cons||'').slice(0,7);var dI='',dC='',openI=[],openC=[],lim=[],no=[],overdue=[],n=0;
+// Every question is in one of four states: unanswered (Unknown), No, Yes, Not applicable. "Open" always means unanswered or No – the same count on the cards, the briefs, the data call and the chat.
+// Dates: construction complete is the latest required project. Infrastructure available waits on every infrastructure question and on utilities; capability available waits on those and every capability question.
+// Where a date can't be set yet, the latest date already on record is a floor: "not before". A No on a question that sets a date blocks it.
+function evaluate(r,cons,now,projInfra){var Q=qs(r);now=String(now||new Date().toLocaleDateString('en-CA')).slice(0,7);cons=String(cons||'').slice(0,7);var dI='',dC='',openI=[],openC=[],lim=[],no=[],unans=[],overdue=[],assumed=[],n=0;
  Q.forEach(function(q){var a=ans(r,q.id),st=a.st||'unk';if(st!=='unk') n++;if(st==='na') return;
-  if(st==='yes'){var d=String(a.by||'').slice(0,7);if(/^\d{4}-\d{2}$/.test(d)){if(q.eff==='infra') dI=mx(dI,d);else if(q.eff==='cap') dC=mx(dC,d);}return;}
-  if(st==='no') no.push(q);if(q.eff==='infra') openI.push(q);else if(q.eff==='cap') openC.push(q);else lim.push(q);
-  var ab=askBy(r,q);if(st==='unk'&&ab&&ab<=now) overdue.push(q);});
+  if(st==='yes'){var d=String(a.by||'').slice(0,7);if(/^\d{4}-\d{2}$/.test(d)){if(q.eff==='infra') dI=mx(dI,d);else if(q.eff==='cap') dC=mx(dC,d);}else if(q.eff!=='partial') assumed.push(q);return;}
+  if(st==='no') no.push(q);else unans.push(q);if(q.eff==='infra') openI.push(q);else if(q.eff==='cap') openC.push(q);else lim.push(q);
+  var ab=askBy(r,q);if(ab&&ab<=now) overdue.push(q);});
  if(projInfra) dI=mx(dI,String(projInfra).slice(0,7));var infra=mx(cons,dI),cap=mx(infra,dC);
- return {Q:Q,n:n,total:Q.length,cons:cons,infra:openI.length||!cons?'':infra,cap:openI.length||openC.length||!cons?'':cap,openI:openI,openC:openC,lim:lim,no:no,overdue:overdue};}
+ var blockI=no.filter(function(q){return q.eff==='infra';}),blockC=no.filter(function(q){return q.eff==='cap';});
+ return {Q:Q,n:n,total:Q.length,cons:cons,infra:openI.length||!cons?'':infra,cap:openI.length||openC.length||!cons?'':cap,infraFloor:cons?infra:'',capFloor:cons?cap:'',
+  openI:openI,openC:openC,lim:lim,no:no,unans:unans,open:unans.length+no.length,overdue:overdue,assumed:assumed,blockI:blockI,blockC:blockC.concat(blockI)};}
 // At handover the same questions are asked again: is it there? HANK keeps those answers (hank_portfolio.ready[requirement id][question id]).
 // Present counts only with evidence; Not applicable counts with a reason.
 function hankReady(rid){try{var H=JSON.parse(localStorage.getItem('hank_portfolio')||'null');return (H&&H.ready&&H.ready[rid])||{};}catch(e){return {};}}
 function verify(r){var V=hankReady(r.id),Q=qs(r),n=0,miss=[],no=[],last='';Q.forEach(function(q){var v=V[q.id]||{},ok=(v.st==='present'||v.st==='na')&&String(v.ev||'').trim();if(ok){n++;if(v.at&&v.at>last) last=v.at;}else{miss.push(q);if(v.st==='absent') no.push(q);}});
  return {n:n,total:Q.length,all:Q.length>0&&n===Q.length,last:last,miss:miss,no:no,started:Object.keys(V).length>0};}
 
-// ---------- capability status: the opening section of the leadership products (PAULA brief and deck, VERA assessment) ----------
-// One rule: construction complete from CorbelDates.capability; infrastructure and capability available from the readiness answers and PAULA's utility stamps.
+// ---------- one status for a capability: from the latest known of the three dates, never from construction alone ----------
 function fdx(d){var m=/^(\d{4})-(\d{2})/.exec(String(d||''));return m?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]+' '+m[1]:'';}
+function margin(){return window.CorbelDates&&CorbelDates.adamT?CorbelDates.adamT().margin:3;}
+function gapM(d,need){d=String(d||'');need=String(need||'');if(/^\d{4}-\d{2}$/.test(d.slice(0,7))&&/^\d{4}-\d{2}$/.test(need.slice(0,7))&&(d.length===7||need.length===7)) return mo(d.slice(0,7))-mo(need.slice(0,7));return window.CorbelDates?CorbelDates.gapMo(String(d).length===7?d+'-01':d,String(need).length===7?need+'-01':need):null;}
+// Utilities that arrive after a required project completes (PAULA's sequencing stamps the months on the project).
+function projInfra(r,byId){var d='',why=[];(r.links||[]).filter(function(l){return l.role!=='supports';}).forEach(function(l){var p=byId(l.pid);if(!p||!p.seq||!(+p.seq.infra_mo>0)||!window.CorbelDates) return;var F=CorbelDates.projFinish(p);if(!F) return;var v=ymAdd(String(F.date).slice(0,7),+p.seq.infra_mo);why.push(p.name+': '+String(p.seq.infra_why||'utilities').replace(/\s*\([^)]*\)/g,'').replace(/, expected .*$/,''));if(v>d) d=v;});return {d:d,why:why};}
+// st: ok | risk | late | blocked | unk (no dates) | none (no project) | noneed. kind: verified | forecast (all dates set) | notbefore (a floor while questions are open).
+function overall(r,C,byId,now){var cons=C&&C.cap?String(C.cap).slice(0,7):'';var PI=projInfra(r,byId);var R=evaluate(r,cons,now,PI.d),V=verify(r);
+ var verified=V.all&&C&&C.bind&&C.bind.d&&C.bind.d.kind==='actual';var d='',kind='';if(verified){kind='verified';d=String(V.last).slice(0,7);}else if(R.cap){d=R.cap;kind='forecast';}else if(R.capFloor){d=R.capFloor;kind='notbefore';}
+ var gap=r.need&&d?(d===cons&&C&&C.gap!=null?C.gap:gapM(d,r.need)):null;var st=!C||C.st==='none'?'none':!r.need?'noneed':!cons?'unk':R.blockC.length?'blocked':verified?'ok':gap>0?'late':gap>-margin()?'risk':'ok';
+ return {st:st,kind:kind,d:d,gap:gap,R:R,V:V,PI:PI,verified:verified,cons:cons,C:C,need:r.need};}
+var STL={ok:'On track',risk:'At risk',late:'Late',blocked:'Blocked',unk:'Dates unknown',none:'No project linked',noneed:'No need date'};
+function label(O){var s=STL[O.st]||O.st;if(O.st==='blocked') return 'Blocked – '+O.R.blockC.map(function(q){return q.id+' No';}).join(', ');if(O.kind==='notbefore'&&(O.st==='ok'||O.st==='risk')) return s+' so far – '+O.R.open+' open';if(O.st==='late'&&O.gap>0) return 'Late – '+O.gap+' mo';return s;}
+// How one of the two later dates reads on a card or in a brief.
+function dateText(O,which){var R=O.R,known=which==='infra'?R.infra:R.cap,floor=which==='infra'?R.infraFloor:R.capFloor,blk=which==='infra'?R.blockI:R.blockC,openN=which==='infra'?R.openI.length:R.openI.length+R.openC.length;
+ if(which==='cap'&&O.verified) return {t:'Verified at handover '+fdx(O.V.last),c:'ok'};if(!O.cons) return {t:'–',c:''};
+ if(blk.length) return {t:'Blocked – '+blk.map(function(q){return q.id+' No';}).join(', '),c:'late'};
+ var need=O.need;var gx=function(x){return need?(x===O.cons&&O.C&&O.C.gap!=null?O.C.gap:gapM(x,need)):null;};var late=function(x){var gp=gx(x);return gp>0?' – '+gp+' mo late':'';};
+ if(known) return {t:fdx(known)+late(known)+(R.assumed.length?' (date assumed for '+R.assumed.length+')':'')+(which==='cap'&&R.lim.length?', limited until '+R.lim.length+' more answered':''),c:gx(known)>0?'late':'ok'};
+ return {t:'Not before '+fdx(floor)+late(floor)+'; '+openN+' open',c:gx(floor)>0?'late':'unk'};}
 function statusRows(projects,opt){opt=opt||{};var all=opt.all||projects,ids={};(projects||[]).forEach(function(p){ids[p.id]=1;});
  var byId=function(id){for(var i=0;i<all.length;i++) if(all[i].id===id) return all[i];return null;};var ad=null;try{ad=JSON.parse(localStorage.getItem('adam_portfolio')||'null');}catch(e){}
  var now=new Date().toLocaleDateString('en-CA');
  return ((ad&&ad.reqs)||[]).filter(function(r){return (r.links||[]).some(function(l){return ids[l.pid];});}).map(function(r){
-  var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var cons=C.cap?String(C.cap).slice(0,7):'';
-  var pi='',why=[];(r.links||[]).filter(function(l){return l.role!=='supports';}).forEach(function(l){var p=byId(l.pid);if(!p||!p.seq||!(+p.seq.infra_mo>0)) return;var F=CorbelDates.projFinish(p);if(!F) return;var v=ymAdd(String(F.date).slice(0,7),+p.seq.infra_mo);why.push(String(p.seq.infra_why||'utilities').replace(/\s*\([^)]*\)/g,'').replace(/, expected .*$/,''));if(v>pi) pi=v;});
-  var R=evaluate(r,cons,now,pi),V=verify(r);var hold=[];
-  if(C.gap>0) hold.push('Construction '+C.gap+' mo after need'+(C.bind?' ('+C.bind.p.name+')':''));if(pi&&cons&&pi>cons) hold.push('Infrastructure waits on '+why.join('; '));
-  if(R.no.length) hold.push(R.no.length+' readiness No: '+R.no.map(function(q){return q.id;}).join(', '));if(V.no.length) hold.push(V.no.length+' not present at handover');
-  if(R.openI.length+R.openC.length) hold.push((R.openI.length+R.openC.length)+' readiness questions open');
-  var verified=V.all&&C.bind&&C.bind.d&&C.bind.d.kind==='actual';
-  return {r:r,C:C,R:R,V:V,hold:hold,verified:verified,cons:cons};});}
-function statusHTML(rows){if(!rows.length) return '';var g=rows.filter(function(x){return x.C.st==='ok';}),k=rows.filter(function(x){return x.C.st==='risk';}),l=rows.filter(function(x){return x.C.st==='late';}),known=rows.filter(function(x){return x.verified||x.R.cap;});
- var open=rows.reduce(function(a,x){return a+x.R.openI.length+x.R.openC.length;},0);
- var T=[['Capabilities',rows.length],['Construction on track',g.length,'#006300'],['Construction at risk',k.length,k.length?'#7a5200':null],['Construction late',l.length,l.length?'#9B2C2C':null],['Capability date known',known.length],['Readiness questions open',open]];
+  var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var O=overall(r,C,byId,now);var R=O.R,V=O.V;var hold=[];
+  if(C.gap>0) hold.push('Construction '+C.gap+' mo after need'+(C.bind?' ('+C.bind.p.name+')':''));if(O.PI.d&&O.cons&&O.PI.d>O.cons) hold.push('Infrastructure waits on '+O.PI.why.join('; '));
+  if(R.no.length) hold.push('No: '+R.no.map(function(q){return q.id;}).join(', '));if(V.no.length) hold.push(V.no.length+' not present at handover');
+  (opt.fund||[]).forEach(function(f){if(f.rid===r.id) hold.push(f.t);});
+  if(R.open) hold.push(R.open+' readiness questions open');
+  return {r:r,C:C,O:O,R:R,V:V,hold:hold,verified:O.verified,cons:O.cons};});}
+function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){return rows.filter(function(x){return x.O.st===s;});};var g=by('ok'),k=by('risk'),l=by('late'),b=by('blocked');
+ var open=rows.reduce(function(a,x){return a+x.R.open;},0),past=rows.reduce(function(a,x){return a+x.R.overdue.length;},0);
+ var T=[['Capabilities',rows.length],['On track',g.length,'#006300'],['At risk',k.length,k.length?'#7a5200':null],['Late',l.length,l.length?'#9B2C2C':null],['Blocked',b.length,b.length?'#9B2C2C':null],['Readiness questions open',open]];
  var tiles='<table width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:10pt 0 4pt"><tr>'+T.map(function(x){return '<td width="'+Math.floor(100/T.length)+'%" bgcolor="'+CD.tint+'" style="background:'+CD.tint+';border:0.75pt solid '+CD.rule+';padding:7pt 9pt">'+cdP(String(x[0]).toUpperCase(),'margin:0;font-size:7pt;letter-spacing:1.5pt;color:'+CD.mute)+cdP(String(x[1]),'margin:2pt 0 0;font-size:17pt;color:'+(x[2]||CD.navy))+'</td>';}).join('')+'</tr></table>';
- var bl=(g.length?g.length+' of '+rows.length+' capabilities have construction on or ahead of the need date. ':'')+(k.length?k.length+' '+(k.length===1?'is':'are')+' at risk, up to '+Math.max.apply(null,k.map(function(x){return x.C.gap;}))+' months behind. ':'')+(l.length?l.length+' '+(l.length===1?'is':'are')+' late on construction, the furthest '+Math.max.apply(null,l.map(function(x){return x.C.gap;}))+' months. ':'')+
-  (rows.length-known.length?'For '+(rows.length-known.length)+' of '+rows.length+', the date the force can actually use the capability is not yet known: the readiness questions that would set it are still open, and the data call goes to the owners who can answer them.':'Every capability has a capability date.');
+ var so=g.concat(k).filter(function(x){return x.O.kind==='notbefore';}).length;
+ var bl=(g.length?g.length+' of '+rows.length+' capabilities are on track'+(so?' ('+so+' of them only so far, with questions still open)':'')+'. ':'')+(k.length?k.length+' '+(k.length===1?'is':'are')+' at risk, with less than '+margin()+' months to spare. ':'')+(l.length?l.length+' '+(l.length===1?'is':'are')+' late, the furthest '+Math.max.apply(null,l.map(function(x){return x.O.gap||0;}))+' months. ':'')+(b.length?b.length+' '+(b.length===1?'is':'are')+' blocked by a No on a question that sets a date. ':'')+
+  open+' readiness questions are open, '+past+' of them past their ask-by date; the data call goes to the owners who can answer them.';
  var e=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
- var nk='<span style="color:#7a5200">Not yet known</span>';
- var tbl=cdTable(['Capability','Needed','Construction complete','Infrastructure available','Capability available','What is holding it back'],rows.map(function(x){var C=x.C;return [e(x.r.name)+'<br><span style="font-size:8pt;color:'+CD.mute+'">'+e(x.r.location||'')+'</span>',fdx(x.r.need)||'–',
-  x.cons?fdx(x.cons)+(C.est?' (est.)':'')+(C.gap>0?'<br><span style="color:'+(C.st==='late'?'#9B2C2C':'#7a5200')+'">'+C.gap+' mo '+(C.st==='late'?'late':'behind – at risk')+'</span>':C.gap<0?'<br><span style="color:#006300">'+(-C.gap)+' mo early</span>':''):'–',
-  x.R.infra?fdx(x.R.infra):nk,x.verified?'<b style="color:#006300">Verified at handover</b>':x.R.cap?fdx(x.R.cap):nk,e(x.hold.join('; ')||'Nothing recorded')];}),['22%','9%','14%','14%','14%','27%']);
- var good=g.map(function(x){return e(x.r.name)+': construction '+(x.C.gap<0?(-x.C.gap)+' months ahead of':'on')+' the need date'+(x.R.n?'; '+x.R.n+' of '+x.R.total+' readiness questions answered':'')+(x.V.n?'; '+x.V.n+' verified at handover':'');});
- return cdH('Capability status')+tiles+cdP(bl)+tbl+(good.length?cdP('<b>Going well:</b> '+good.join('; ')+'.','margin:6pt 0 0'):'')+
-  cdP('Construction complete is the latest required project. Infrastructure available waits on utilities and the infrastructure readiness questions; capability available waits on every readiness question. Unknown is never shown as ready, and the operating command declares each capability available.','margin:6pt 0 10pt;font-size:8pt;color:'+CD.mute);}
-function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name,fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo '+(C.st==='late'?'late':'behind')+')':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',x.R.infra?fdx(x.R.infra):'Not yet known',x.verified?'Verified at handover':x.R.cap?fdx(x.R.cap):'Not yet known',x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
-window.CorbelReady={statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
+ var col=function(c){return c==='late'?'#9B2C2C':c==='unk'?'#7a5200':c==='ok'?'#1F2A33':CD.mute;};
+ var tbl=cdTable(['Capability','Needed','Construction complete','Infrastructure available','Capability available','What is holding it back'],rows.map(function(x){var C=x.C,I=dateText(x.O,'infra'),K=dateText(x.O,'cap');return [e(x.r.name)+'<br><span style="font-size:8pt;color:'+(x.O.st==='late'||x.O.st==='blocked'?'#9B2C2C':x.O.st==='risk'?'#7a5200':CD.mute)+'"><b>'+e(label(x.O))+'</b> · '+e(x.r.location||'')+'</span>',fdx(x.r.need)||'–',
+  x.cons?fdx(x.cons)+(C.est?' (est.)':'')+(C.gap>0?'<br><span style="color:#9B2C2C">'+C.gap+' mo late</span>':C.gap<0?'<br><span style="color:#006300">'+(-C.gap)+' mo early</span>':''):'–',
+  '<span style="color:'+col(I.c)+'">'+e(I.t)+'</span>','<span style="color:'+col(K.c)+'">'+e(K.t)+'</span>',e(x.hold.join('; ')||'Nothing recorded')];}),['22%','9%','13%','15%','15%','26%']);
+ var good=g.map(function(x){return e(x.r.name)+(x.O.kind==='notbefore'?': on track so far – construction '+(x.C.gap<0?(-x.C.gap)+' months ahead of':'on')+' the need date':': on track')+(x.R.n?'; '+x.R.n+' of '+x.R.total+' readiness questions answered':'')+(x.V.n?'; '+x.V.n+' verified at handover':'');});
+ return cdH('Capability status'+(asOf?' – as of '+asOf:''))+tiles+cdP(bl)+tbl+(good.length?cdP('<b>Going well:</b> '+good.join('; ')+'.','margin:6pt 0 0'):'')+
+  cdP('Status follows the latest known of the three dates. Construction complete is the latest required project. Infrastructure available waits on utilities and the infrastructure questions; capability available waits on every question. "Not before" is the latest date already on record while questions are open. Late is any day past the need date; at risk is less than '+margin()+' months to spare. Unknown is never shown as ready, and the operating command declares each capability available.','margin:6pt 0 10pt;font-size:8pt;color:'+CD.mute);}
+function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
+window.CorbelReady={overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate};})();
 </script>
 
 
@@ -732,7 +757,7 @@ function suggest(r,P){const loc=locate(r.location);const have=new Set((r.links||
   return {p,why,sc,ov:ov.length,same,tag};}).filter(x=>x.ov||x.tag).sort((a,b)=>b.sc-a.sc).slice(0,5);}
 // ---------- screens ----------
 const VIEWS=[['req','Requirements'],['aln','Alignment'],['prj','Projects'],['rep','Reports'],['data','Data and settings']];
-function renderSteps(){const nav=$('#steps');const E=A.reqs.map(r=>evalReq(r));const late=E.filter(e=>e.st==='late').length;
+function renderSteps(){const nav=$('#steps');const PS=projects();const late=A.reqs.filter(r=>['late','blocked'].includes(rdOverall(r,evalReq(r,PS),PS).st)).length;
  nav.innerHTML=VIEWS.map(([k,t],i)=>'<button data-v="'+k+'" class="'+(VIEW===k?'on':'')+'"><span class="n">'+(i+1)+'</span>'+t+'<span class="c">'+(k==='req'?A.reqs.length||'':k==='aln'&&late?late+' late':'')+'</span></button>').join('')+'<div class="gate">'+A.reqs.length+' requirement'+(A.reqs.length===1?'':'s')+'<br>Unclassified, publicly released requirements only.</div>';
  nav.querySelectorAll('button').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render();window.scrollTo(0,0);});}
 function render(){renderSteps();({req:vReq,aln:vAln,prj:vPrj,rep:vRep,data:vData})[VIEW]();}
@@ -767,8 +792,8 @@ function capForm(r){const links=(r.links||[]);const caps=r.caps||[];const P=proj
    (links.length?'<div class="small" style="margin-top:6px">Delivered by each linked project:</div>'+links.map(l=>{const p=P.find(x=>x.id===l.pid);const d=(c.deliv||[]).find(x=>x.pid===l.pid);return p?'<div class="row" style="margin:3px 0;gap:8px"><input type="number" min="0" step="any" data-cd="'+r.id+'|'+c.id+'|'+l.pid+'" value="'+esc(d&&d.n!=null?d.n:'')+'" style="width:90px"><span class="small">'+esc(M.unit)+' – '+esc(p.name)+'</span></div>':'';}).join(''):'<div class="small">Link the projects first, then say what each delivers.</div>')+'</div>';}).join('')+
   '<button class="sm" data-ca="'+r.id+'">Add a capacity measure</button></div>';}
 function reqCard(r,P){const e=evalReq(r,P);const t=TIER(r.tier);const ed=OPEN===r.id;
- const head='<div class="row" style="margin:0;justify-content:space-between;align-items:flex-start;gap:10px"><div><h4>'+esc(r.name||'(unnamed requirement)')+'</h4><div class="meta">'+esc([r.location,CLU(r)?CLU(r)+' cluster':'',r.lead?'Lead: '+r.lead:'',r.component,r.program,t[1],N0(r.rank)?'Command rank '+N0(r.rank)+(r.rank_src?'':' (no source)'):'',r.consequence?'If late: '+(CONSQ.find(x=>x[0]===r.consequence)||['',''])[1].split(' – ')[0]:'',r.need?'Needed '+fm(r.need):'No need date'].filter(Boolean).join('  ·  '))+'</div></div><div style="text-align:right">'+chip(e.st)+capChip(capOf(r,P))+
-  (e.cap?'<div class="small" style="margin-top:4px">Construction complete '+(e.est?'est. '+fm(e.cap)+' (assumed)':fm(e.cap))+(e.gap!=null?' · '+(e.gap>0?e.gap+' mo late':e.gap<0?(-e.gap)+' mo early':'on the date'):'')+'</div>':'')+'</div></div>';
+ const head='<div class="row" style="margin:0;justify-content:space-between;align-items:flex-start;gap:10px"><div><h4>'+esc(r.name||'(unnamed requirement)')+'</h4><div class="meta">'+esc([r.location,CLU(r)?CLU(r)+' cluster':'',r.lead?'Lead: '+r.lead:'',r.component,r.program,t[1],N0(r.rank)?'Command rank '+N0(r.rank)+(r.rank_src?'':' (no source)'):'',r.consequence?'If late: '+(CONSQ.find(x=>x[0]===r.consequence)||['',''])[1].split(' – ')[0]:'',r.need?'Needed '+fm(r.need):'No need date'].filter(Boolean).join('  ·  '))+'</div></div><div style="text-align:right">'+ochip(rdOverall(r,e,P))+capChip(capOf(r,P))+
+  '</div></div>';
  const form=ed?'<div class="form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">'+
   '<div style="grid-column:1/-1"><label class="f">Requirement – the capability needed</label><input data-rf="'+r.id+'|name" value="'+esc(r.name)+'" placeholder="e.g. Dispersed fighter operations from Tinian"></div>'+
   '<div><label class="f">Location</label><input data-rf="'+r.id+'|location" value="'+esc(r.location)+'" placeholder="Installation or island"></div>'+
@@ -814,15 +839,19 @@ const RD_AIR=/\b(airfields?|runways?|taxiways?|aprons?|divert|aircraft|fighters?
 function rdSuggest(r,P){const PL=P||projects();const t=[r.name,r.effect].concat((r.links||[]).map(l=>{const p=PL.find(x=>x.id===l.pid);return p?p.name:'';})).join(' ');return RD_AIR.test(t)?['A']:[];}
 const rdSets=r=>CorbelReady.sets(r),rdQs=r=>CorbelReady.qs(r),rdA=(r,id)=>CorbelReady.ans(r,id),rdAskBy=(r,q)=>CorbelReady.askBy(r,q);
 // Utilities or utility capacity that arrive after a required project completes push infrastructure available (PAULA's sequencing stamps the months on the project).
-function rdProjInfra(r,P){const PL=P||projects();let best='',why=[];(r.links||[]).filter(l=>l.role!=='supports').forEach(l=>{const p=PL.find(x=>x.id===l.pid);if(!p||!p.seq||!(N(p.seq.infra_mo)>0)) return;const d=pDate(p);if(!d) return;const v=ymAdd(d.ym,N(p.seq.infra_mo));why.push(p.name+': '+(p.seq.infra_why||'utilities'));if(v>best) best=v;});return {d:best,why};}
-function rdEval(r,e,P){return CorbelReady.evaluate(r,e&&e.cap||'',today(),rdProjInfra(r,P).d);}
-function rdDate(d,open){return d?fm(d):'<span style="color:#7a5200">Not yet known'+(open?' – '+open+' open':'')+'</span>';}
-function rdLine(r,e,P){const R=rdEval(r,e,P);
- return '<div class="small" style="margin-top:6px;display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span><b>Construction complete:</b> '+(R.cons?fm(R.cons)+(e.est?' (est.)':''):'–')+'</span>'+
-  '<span><b>Infrastructure available:</b> '+(R.cons?rdDate(R.infra,R.openI.length):'–')+(()=>{const X=rdProjInfra(r,P);return X.d&&R.cons&&X.d>R.cons?' <span class="small" style="color:#666" title="'+esc(X.why.join('; '))+'">(waits on '+esc(X.why.join('; '))+')</span>':'';})()+'</span>'+
-  '<span><b>Capability available:</b> '+(()=>{const V=CorbelReady.verify(r);return V.all&&e.bind&&e.bind.d&&e.bind.d.done?'<b style="color:#006300">verified at handover '+esc(CorbelDates.fd(V.last))+'</b> (forecast '+(R.cap?fm(R.cap):'not yet known')+')':(R.cons?rdDate(R.cap,R.openI.length+R.openC.length):'–');})()+(R.lim.length&&R.cap?' <span class="chip w">Limited – '+R.lim.length+' open</span>':'')+'</span>'+
-  '<span class="chip" style="background:#eef2f4;color:#10303F" title="Questions answered for this capability">Readiness '+R.n+' of '+R.total+'</span>'+(()=>{const V=CorbelReady.verify(r);return V.started?'<span class="chip" style="background:'+(V.all?'#e3f4e3;color:#006300':'#fdf1d6;color:#7a5200')+'" title="Answered again at handover, in HANK, with evidence">Verified at handover '+V.n+' of '+V.total+(V.no.length?', '+V.no.length+' not present':'')+'</span>':'';})()+
-  (R.no.length?'<span class="chip c">'+R.no.length+' No</span>':'')+(R.overdue.length?'<span class="chip w">'+R.overdue.length+' past ask-by</span>':'')+'</div>';}
+function rdProjInfra(r,P){const PL=P||projects();return CorbelReady.projInfra(r,id=>PL.find(x=>x.id===id));}
+function rdOverall(r,e,P){const PL=P||projects();const C=e&&e.cap?{cap:e.cap,st:e.st,bind:e.bind?{d:e.bind.d,p:e.bind.l.p}:null,gap:e.gap}:{st:e?e.st:'unk'};return CorbelReady.overall(r,C,id=>PL.find(x=>x.id===id),today());}
+function rdEval(r,e,P){return rdOverall(r,e,P).R;}
+// The one badge: from the latest known of the three dates (CorbelReady.label), never from construction alone.
+const OST={ok:['#e3f4e3','#006300'],risk:['#fdf1d6','#7a5200'],late:['#fbeeee','#9b2c2c'],blocked:['#fbeeee','#9b2c2c'],unk:['#eeedea','#52514e'],none:['#eeedea','#52514e'],noneed:['#eeedea','#52514e']};
+function ochip(O){const c=OST[O.st]||OST.unk;return '<span class="chip" style="background:'+c[0]+';color:'+c[1]+'">'+esc(CorbelReady.label(O))+'</span>';}
+function rdDate(D){const c=D.c==='late'?'#9b2c2c':D.c==='unk'?'#7a5200':'inherit';return '<span style="color:'+c+'">'+esc(D.t)+'</span>';}
+function rdLine(r,e,P){const O=rdOverall(r,e,P),R=O.R,V=O.V;
+ return '<div class="small" style="margin-top:6px;display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span><b>Construction complete:</b> '+(R.cons?fm(R.cons)+(e.est?' (est.)':'')+(e.gap>0?' – '+e.gap+' mo late':e.gap<0?' – '+(-e.gap)+' mo early':''):'–')+'</span>'+
+  '<span><b>Infrastructure available:</b> '+rdDate(CorbelReady.dateText(O,'infra'))+(O.PI.d&&R.cons&&O.PI.d>R.cons?' <span class="small" style="color:#666">(waits on '+esc(O.PI.why.join('; '))+')</span>':'')+'</span>'+
+  '<span><b>Capability available:</b> '+rdDate(CorbelReady.dateText(O,'cap'))+'</span>'+
+  '<span class="chip" style="background:#eef2f4;color:#10303F" title="Answered: Yes or Not applicable. Open: unanswered or No.">'+R.n+' of '+R.total+' answered · '+R.open+' open</span>'+(R.no.length?'<span class="chip c">'+R.no.length+' No</span>':'')+(R.overdue.length?'<span class="chip w" title="Open questions past their ask-by date">'+R.overdue.length+' past ask-by</span>':'')+
+  (V.started?'<span class="chip" style="background:'+(V.all?'#e3f4e3;color:#006300':'#fdf1d6;color:#7a5200')+'" title="Answered again at handover, in HANK, with evidence">Verified at handover '+V.n+' of '+V.total+(V.no.length?', '+V.no.length+' not present':'')+'</span>':'')+'</div>';}
 function rdPanel(r,e,P){const R=rdEval(r,e,P);const sets=rdSets(r);const sug=rdSuggest(r,P).filter(g=>!sets.includes(g));const decided=!!(r.ready&&Array.isArray(r.ready.sets));const now=today().slice(0,7);
  const head='<div class="row" style="margin:0 0 6px;gap:10px;flex-wrap:wrap;align-items:center"><b style="font-size:13px">Capability readiness</b>'+
   CAPLIB.groups.filter(g=>g.id!=='B').map(g=>'<label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-rset="'+r.id+'|'+g.id+'"'+(sets.includes(g.id)?' checked':'')+'> '+esc(g.name)+'</label>').join('')+'</div>'+
@@ -831,7 +860,7 @@ function rdPanel(r,e,P){const R=rdEval(r,e,P);const sets=rdSets(r);const sug=rdS
  let body='',area='',grp='';
  R.Q.forEach(q=>{const a=rdA(r,q.id);const st=a.st||'unk';const ab=rdAskBy(r,q);const od=st==='unk'&&ab&&ab<=now;
   if(q.g!==grp){grp=q.g;const G=CAPLIB.groups.find(g=>g.id===q.g);body+='<div style="margin:10px 0 2px;font-weight:600;color:#10303F">'+esc(G?G.name:q.g)+'</div>';}
-  body+='<div class="rdq" style="border-top:1px solid #e5e4df;padding:6px 0;display:grid;grid-template-columns:92px minmax(260px,2.2fr) 150px minmax(150px,1fr) 120px minmax(160px,1.2fr);gap:8px;align-items:start">'+
+  body+='<div class="rdq" style="border-top:1px solid #e5e4df;padding:6px 0;display:grid;grid-template-columns:80px minmax(200px,2.2fr) 140px minmax(110px,1fr) 105px minmax(110px,1fr);gap:8px;align-items:start">'+
    '<div class="small"><b>'+esc(q.id)+'</b><div style="color:#666">'+esc(q.area)+'</div></div>'+
    '<div class="small">'+esc(q.q)+'<div style="color:#666;margin-top:2px"><i>Planned means:</i> '+esc(q.start)+'. <i>At handover:</i> '+esc(q.end)+'.</div><div style="color:#888;font-size:11px;margin-top:2px">Source: '+esc(CAPLIB.sources[q.src]||q.src)+'</div></div>'+
    '<div><select data-rq="'+r.id+'|'+q.id+'|st" style="width:100%">'+RD_ST.map(([k,n])=>'<option value="'+k+'"'+(st===k?' selected':'')+'>'+n+'</option>').join('')+'</select><div class="small" style="margin-top:3px;color:'+(st==='no'?'#9b2c2c':'#666')+'">If No: '+esc(CAPLIB.effects[q.eff])+'</div></div>'+
@@ -893,7 +922,7 @@ function recoveryHTML(E){const L=E.filter(x=>x.e.st==='late'||x.e.st==='risk');i
  return '<div class="panel"><h3 style="margin-top:0">Recovery options</h3><p class="lead">Three standard levers for each late or at-risk capability, with what each needs and from whom. A lever shows a date only where Corbel can work one out from the record.</p>'+L.map(({r,e})=>'<div class="card2" style="margin-bottom:10px"><b>'+esc(r.name)+'</b> <span class="small">needed '+fm(r.need)+', delivered '+(e.est?'est. '+fm(e.cap)+'*':fm(e.cap))+' (+'+e.gap+' mo), set by '+esc(e.bind.l.p.name)+'</span><table class="ptable" style="margin-top:6px"><thead><tr><th>Lever</th><th>What</th><th>What it buys</th><th>Needs, from whom</th></tr></thead><tbody>'+recovery(r,e).map(o=>'<tr><td><b>'+esc(o.lever)+'</b></td><td class="small">'+esc(o.what)+'</td><td class="small">'+esc(o.buys)+'</td><td class="small">'+esc(o.needs)+'</td></tr>').join('')+'</tbody></table></div>').join('')+'</div>';}
 function vAln(){const v=$('#view');const P=projects();const E=A.reqs.filter(r=>!FCLU||CLU(r)===FCLU).map(r=>({r,e:evalReq(r,P)}));const c=k=>E.filter(x=>x.e.st===k).length;
  const order={late:0,risk:1,unk:2,noneed:2,none:3,ok:4};E.sort((a,b)=>order[a.e.st]-order[b.e.st]||(b.e.gap||0)-(a.e.gap||0));
- v.innerHTML='<div class="panel"><h2>Alignment</h2><p class="lead">Each requirement’s need date against the date its projects deliver. The capability date is the latest required project’s completion; that project is binding. At risk means up to '+N(A.t.risk)+' months late.</p>'+
+ v.innerHTML='<div class="panel"><h2>Alignment</h2><p class="lead">Each requirement’s need date against the date its projects deliver. The capability date is the latest required project’s completion; that project is binding. Late means any day past the need date; at risk means less than '+(A.t.margin!=null&&A.t.margin!==''?N(A.t.margin):3)+' months to spare. This page compares construction with the need date; the requirement cards add the infrastructure and capability dates.</p>'+
   (new Set(A.reqs.map(CLU).filter(Boolean)).size>1?'<div class="row"><label class="f" style="margin:0">Cluster</label><select id="fCluA" style="width:auto"><option value="">All clusters</option>'+CLUSTERS.filter(c=>A.reqs.some(r=>CLU(r)===c)).map(c=>'<option'+(FCLU===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>':'')+
   tiles([['Requirements',String(E.length)],['On track',String(c('ok'))],['At risk',String(c('risk'))],['Late',String(c('late'))],['No project or no date',String(c('none')+c('unk')+c('noneed'))]])+
   (E.length?'<div class="card2">'+timeline(E)+'<div class="leg"><span><i style="background:#1F5566;transform:rotate(45deg);width:9px;height:9px"></i>Needed by</span><span><i style="background:#0ca30c;border-radius:50%"></i>Capability, on time</span><span><i style="background:#d03b3b;border-radius:50%"></i>Capability, late</span><span><i style="background:#fab219;border-radius:50%"></i>At risk</span><span><i class="ln" style="background:#d03b3b"></i>Gap</span></div></div>':'<p class="small">Add requirements first.</p>')+'</div>'+
@@ -964,11 +993,11 @@ function rdCall(owner){const O=rdOwners().filter(o=>!owner||o.own===owner);const
 // ---------- data and settings ----------
 function vData(){const v=$('#view');v.innerHTML='<div class="panel"><h2>Data and settings</h2><div class="form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">'+
  '<div><label class="f">Months to build, when a project has no completion date (assumption)</label><input type="number" min="6" max="96" id="tB" value="'+N(A.t.build)+'"></div>'+
- '<div><label class="f">At risk up to this many months late</label><input type="number" min="0" max="36" id="tR" value="'+N(A.t.risk)+'"></div>'+
+ '<div><label class="f">At risk when on time with less than this many months to spare</label><input type="number" min="0" max="36" id="tR" value="'+(A.t.margin!=null&&A.t.margin!==''?N(A.t.margin):3)+'"></div>'+
  '<div><label class="f">Your name (on reports)</label><input id="me" value="'+esc(A.me)+'"></div></div>'+
  '<p class="small">Completion dates come from PAULA: the forecast, else the baseline. Projects with neither use the fiscal year plus the months to build above, and every report says so.</p></div>'+
  '<div class="panel"><h2>Log</h2><div class="small">'+(A.log.slice().reverse().slice(0,100).map(l=>'<div>'+esc(window.CorbelDates?CorbelDates.lt(l.at):l.at.slice(0,16).replace('T',' '))+' – '+esc(l.what)+(l.detail?': '+esc(l.detail):'')+'</div>').join('')||'Nothing yet.')+'</div></div>';
- $('#tB').onchange=e=>{A.t.build=Math.max(6,N(e.target.value));log('Months to build set',String(A.t.build));save();};$('#tR').onchange=e=>{A.t.risk=Math.max(0,N(e.target.value));log('At-risk window set',String(A.t.risk));save();};$('#me').oninput=e=>{A.me=e.target.value;save();};}
+ $('#tB').onchange=e=>{A.t.build=Math.max(6,N(e.target.value));log('Months to build set',String(A.t.build));save();};$('#tR').onchange=e=>{A.t.margin=Math.max(0,N(e.target.value));log('At-risk margin set',String(A.t.margin));save();};$('#me').oninput=e=>{A.me=e.target.value;save();};}
 // ---------- file ----------
 $('#bSave').onclick=()=>{dl('ADAM_'+today()+'.json',JSON.stringify(A,null,1),'application/json');};
 $('#bOpen').onclick=()=>$('#fOpen').click();$('#fOpen').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f) return;f.text().then(t=>{try{const j=JSON.parse(t);if(j.schema!=='adam-1') throw 0;if(!confirm('Replace the requirements in this browser with this file?')) return;A=j;A.t={...DEF.t,...A.t};save();render();}catch(err){alert('That is not an ADAM file.');}});};
@@ -1535,27 +1564,28 @@ function projects(){var pa=ld('paula_project'),st=ld('milcon_store');var L=((pa&
 function facts(){var P=projects(),byId=function(id){return P.find(function(p){return p.id===id;});};var ad=ld('adam_portfolio')||{reqs:[]},ve=ld('vera_assess');var now=new Date().toLocaleDateString('en-CA');
  var vf={};((ve&&ve.assessments)||[]).forEach(function(a){(a.findings||[]).forEach(function(f){if(['closed','notacc'].indexOf(f.status||'open')>=0) return;var r=(f.ev||[]).length?(f.rating||'unk'):'unk';var x=vf[f.pid]=vf[f.pid]||{problems:0,concerns:0,items:[]};if(r==='problem') x.problems++;if(r==='concern') x.concerns++;if(f.title||f.text) x.items.push(String(f.title||f.text).slice(0,120));});});
  var projs=P.map(function(p){var F=window.CorbelDates&&CorbelDates.projFinish(p);var g=p.gates||{};var gOpen=Object.keys(GATE).filter(function(k){var x=g[k];return !x||!x.st||['done','na'].indexOf(x.st)<0;});
-  var o={id:p.id,name:p.name,installation:p.installation||'',service:p.service||'',fy:p.fy?'FY'+p.fy:'',phase:PHASE[N(p.phase)]||'',delivery:p.delivery||'',authority:p.authority||'',
+  var o={name:p.name,installation:p.installation||'',service:p.service||'',fy:p.fy?'FY'+p.fy:'',phase:PHASE[N(p.phase)]||'',delivery:p.delivery||'',authority:p.authority||'',
    programmed:M(p.programmed),authorized:M(p.authorized),current_estimate:M(p.ecc||p.cwe),award:M(p.award),obligated:M(p.obligated),expended:M(p.expended),
-   need_date:fm(p.need_date),completion:F?fd(F.date)+' ('+(F.kind==='actual'?'actual':F.est?'estimate':F.src||F.kind)+')':'none on record',
-   infrastructure_available:p.seq&&N(p.seq.infra_mo)>0?p.seq.infra_mo+' months after construction completes, waiting on '+(p.seq.infra_why||'utilities'):'',
-   projected_completion:p.seq&&p.seq.slip>0?fd(p.seq.finish)+', '+Math.round(p.seq.slip/30.4)+' months past forecast once dependencies are counted; chain: '+p.seq.chain+' (computed '+fd(p.seq.at)+')':'',
+   need_date:fm(p.need_date),completion:F?fd(F.date)+' ('+(F.kind==='actual'?'actual':F.est?'estimate':F.kind==='projected'?'projected; this date already includes the knock-on delay below':F.src||F.kind)+')':'none on record',
+   infrastructure_available:p.seq&&N(p.seq.infra_mo)>0?p.seq.infra_mo+' months after construction completes, waiting on '+(p.seq.infra_why||'utilities'):'when construction completes',
+   knock_on_delay:p.seq&&p.seq.slip>0?Math.round(p.seq.slip/30.4)+' months, already counted in the completion date; chain: '+p.seq.chain:'',
    depends_on:(p.deps||[]).map(function(d){var q=byId(d.on);return (DEPT[d.type]||'depends on')+' '+(q?q.name:d.on);}),
    outside_dependencies:(p.ext||[]).filter(function(x){return (x.status||'open')!=='met';}).map(function(x){return (EXT[x.type]||x.type)+(x.label?' – '+x.label:'')+(x.need?', needed '+fd(x.need):'')+(x.expect?', expected '+fd(x.expect):'')+(x.status?', '+x.status:'');}),
    readiness_gates:(Object.keys(GATE).length-gOpen.length)+' of '+Object.keys(GATE).length+' recorded done or not applicable'+(gOpen.length<Object.keys(GATE).length?' ('+Object.keys(GATE).filter(function(k){return gOpen.indexOf(k)<0;}).map(function(k){return GATE[k];}).join(', ')+')':''),
    open_risks:(p.risks||[]).filter(function(r){return (r.status||'open')!=='closed';}).slice(0,4).map(function(r){return r.text||r.title||'';}),
    assessment:vf[p.id]?vf[p.id].problems+' problems, '+vf[p.id].concerns+' concerns'+(vf[p.id].items.length?': '+vf[p.id].items.slice(0,3).join('; '):''):''};
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});
- function ymA(ym,n){var y=+ym.slice(0,4),m=+ym.slice(5,7)-1+n;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+'-'+String(m+1).padStart(2,'0');}
- function pInf(r){var best='';(r.links||[]).filter(function(l){return l.role!=='supports';}).forEach(function(l){var p=byId(l.pid);if(!p||!p.seq||!(N(p.seq.infra_mo)>0)||!window.CorbelDates) return;var F=CorbelDates.projFinish(p);if(!F) return;var v=ymA(String(F.date).slice(0,7),N(p.seq.infra_mo));if(v>best) best=v;});return best;}
- var reqs=(ad.reqs||[]).map(function(r){var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var R=window.CorbelReady?CorbelReady.evaluate(r,C.cap||'',now,pInf(r)):null;
-  var o={id:r.id,requirement:r.name,location:r.location||'',need_date:fm(r.need),priority:r.tier||'',command_rank:r.rank||'',if_late:r.consequence||'',lead_service:r.lead||'',effect:r.effect||'',
-   projects:(r.links||[]).map(function(l){var q=byId(l.pid);return (q?q.name:l.pid)+' ('+(l.role==='supports'?'supports':'required')+')';}),
+ var reqs=(ad.reqs||[]).map(function(r){var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var O=window.CorbelReady?CorbelReady.overall(r,C,byId,now):null;
+  var o={requirement:r.name,location:r.location||'',need_date:fm(r.need),priority:r.tier||'',command_rank:r.rank||'',if_late:r.consequence||'',lead_service:r.lead||'',effect:r.effect||'',
+   projects:(r.links||[]).map(function(l){var q=byId(l.pid);return (q?q.name:'unnamed project')+' ('+(l.role==='supports'?'supports':'required')+')';}),
    construction_complete:C.cap?fd(C.cap)+(C.est?' (estimate)':''):'unknown',binding_project:C.bind?C.bind.p.name:'',
-   construction_vs_need:C.gap==null?'':C.gap>0?C.gap+' months late':C.gap<0?(-C.gap)+' months early':'on the need date',status:{ok:'on track',risk:'at risk',late:'late',none:'no project linked',unk:'dates unknown',noneed:'no need date'}[C.st]||C.st};
-  if(R){o.readiness_answered=R.n+' of '+R.total;var V=CorbelReady.verify?CorbelReady.verify(r):null;if(V&&V.started){o.verified_at_handover=V.n+' of '+V.total+' questions verified present with evidence (or not applicable)'+(V.no.length?'; not present: '+V.no.map(function(q){return q.id+' '+q.q;}).join('; '):'');if(V.all) o.capability_verified='all readiness questions verified at handover, last on '+fd(V.last)+'; the operating command still declares the capability';}o.infrastructure_available=R.infra?fm(R.infra):'not yet known ('+R.openI.length+' infrastructure questions open)';o.capability_available=R.cap?fm(R.cap):'not yet known ('+(R.openI.length+R.openC.length)+' questions open in total: the '+R.openI.length+' infrastructure questions plus '+R.openC.length+' capability questions)';
-   if(R.no.length) o.readiness_no=R.no.map(function(q){return q.id+' '+q.q;});if(R.overdue.length) o.readiness_past_ask_by=R.overdue.length+' questions';if(R.lim.length) o.limits_open=R.lim.length+' questions that would leave the capability limited';
-   o.readiness_open_owners=[].concat(R.openI,R.openC).slice(0,12).map(function(q){var a=CorbelReady.ans(r,q.id);return q.id+' ('+(a.owner||q.owner)+')';});}
+   construction_vs_need:C.gap==null?'':C.gap>0?C.gap+' months late':C.gap<0?(-C.gap)+' months early':'on the need date'};
+  if(O){var R=O.R,V=O.V;o.status=CorbelReady.label(O)+' (status follows the latest known of the three dates)';o.infrastructure_available=CorbelReady.dateText(O,'infra').t;o.capability_available=CorbelReady.dateText(O,'cap').t;
+   if(O.PI.d&&O.cons&&O.PI.d>O.cons) o.infrastructure_waits_on=O.PI.why.join('; ');
+   o.readiness_answered=R.n+' of '+R.total;o.readiness_open=R.open+' (unanswered '+R.unans.length+', No '+R.no.length+')';o.readiness_past_ask_by=R.overdue.length;
+   o.readiness_no=R.no.map(function(q){return q.id+' '+q.q+' – answered No: not planned';});o.limits_open=R.lim.length;
+   o.readiness_open_owners=[].concat(R.openI,R.openC).slice(0,12).map(function(q){var a=CorbelReady.ans(r,q.id);return q.id+' ('+(a.owner||q.owner)+')';});
+   if(V.started){o.verified_at_handover=V.n+' of '+V.total+' verified present with evidence (or not applicable)'+(V.no.length?'; not present: '+V.no.map(function(q){return q.id+' '+q.q;}).join('; '):'');}}
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});
  var pf='';try{pf=localStorage.getItem('corbel_portfolio')||'';}catch(e){}
  return {as_of:fd(now),portfolio:pf||'current',requirements:reqs,projects:projs};}
@@ -1564,7 +1594,7 @@ var SYS=['You answer questions about a MILCON posture portfolio for an analyst w
  'Keep the money ladder straight: validated, programmed, requested, authorized, appropriated, obligated, awarded. Keep risks, issues and decisions apart, each with an owner. Say who owns a decision; never imply the analyst or JPMO makes it. Phrase advice as a recommendation for the person with the authority.',
  'Use ONLY the FACTS given. Copy every number, dollar figure and date exactly as it is written in the FACTS. Never calculate a new figure, never estimate, never fill a gap from general knowledge. If the record does not hold what is asked, say so plainly and say who would have it.',
  'Show what is going well as well as what is not. Be brief and plain: short sentences, the answer first, then the few supporting points. Use en dashes, never em dashes. Do not name any AI, model, vendor or software tool.',
- 'Reply with JSON only: {"answer":"plain text; use lines starting with - for lists","records":["names of the requirements and projects you used"],"gaps":["anything the record does not hold that the question needed"]}.'].join('\n');
+ 'Never show internal identifiers or field names (for example readiness_past_ask_by); use plain words. A number of 0 in the FACTS is a real zero, not missing data. Reply with JSON only: {"answer":"plain text; use lines starting with - for lists","records":["names of the requirements and projects you used"],"gaps":["anything the record does not hold that the question needed"]}.'].join('\n');
 var HIST=[],BUSY=false;
 var FIG=/\$\s?\d[\d,]*(?:\.\d+)?\s?[KMB]?|\b\d{1,2}\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s\d{4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s\d{4}\b|\b\d+(?:\.\d+)?\s?%|\bFY\s?\d{2,4}\b|\b\d+\smonths?\b/g;
 function norm(s){return String(s).replace(/\s+/g,' ').replace(/\$\s/,'$').replace(/\bFY\s/,'FY').replace(/(January|February|March|April|June|July|August|September|October|November|December)/g,function(m){return m.slice(0,3);}).replace(/Sept\b/,'Sep');}
