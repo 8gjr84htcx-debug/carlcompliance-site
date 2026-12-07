@@ -353,7 +353,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel158',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel159',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -500,9 +500,21 @@ window.Corbel1391=window.Corbel1391||(function(){
   if(L.baseline&&L.baseline.v) F.baseline={v:ym(L.baseline.v),src:'1391, '+L.baseline.file+(L.baseline.p?' p.'+L.baseline.p:'')+(L.baseline.note?' – '+L.baseline.note:'')};else if(ym(s.complete)) F.baseline={v:ym(s.complete),src:src(P,'b12')};
   const eq=(P.eq||[]).filter(x=>has(x.item)||has(x.cost));if(eq.length) put('eq',eq.map(x=>({item:x.item,approp:x.approp||x.appropriation||'',fy:x.fy||'',cost_k:N(x.cost)})),'eq');else if(L.eq_none) F.eq_none={v:true,src:src(P,'eq')};
   const alt=[n.additional,n.requirement,n.current].join(' ').split(/(?<=\.)\s+/).filter(t=>/\balternative/i.test(t));if(alt.length) put('alternative',alt.join(' '),'n11b');
+  {const pr=primary(P);if(pr) F.primary={v:pr,src:src(P,'b9')};}
   if((L.auth||[]).length) F.auth={v:L.auth,src:src(P,'auth')};
   if(L.plan&&(L.plan.rows||[]).length) F.plan={v:L.plan,src:src(P,'plan')};
   if(L.ver) F.ver={v:L.ver,src:src(P,'b')};return F;}
+ // Primary quantity: one rule everywhere. The block 9 line the project title names; else the line carrying the block 6 category code; else the first primary line with a quantity.
+ // Lines measure different things (apron, taxiway, shoulder), so they are never added together. Block 11's requirement is shown on its own, as printed.
+ function primary(P){const L=((P&&P.prim)||[]).filter(x=>N(x.qty)&&String(x.um||'').toUpperCase()!=='LS');if(!L.length) return null;
+  const clean=t=>' '+String(t||'').toUpperCase().replace(/\(.*?\)|\bCC\d{5}\b/g,' ').replace(/[^A-Z0-9]+/g,' ').replace(/\s+/g,' ').trim()+' ';
+  const code=x=>String(x.code||((String(x.item||'').match(/\((\d{3}-\d{3})\)/)||[])[1])||'').replace(/\D/g,'');
+  const out=(x,why)=>({item:String(x.item||'').replace(/\s+/g,' ').trim(),qty:N(x.qty),um:String(x.um||'').trim(),code:code(x),why});
+  const T=clean(P.b&&P.b.title);let best=null;L.forEach(x=>{const n=clean(x.item).trim();if(n.length<3) return;const i=T.indexOf(' '+n+' ');if(i>=0&&(!best||i<best.i)) best={x,i};});
+  const cc=String((P.b&&P.b.catcode)||'').replace(/\D/g,'');
+  if(best) return out(best.x,'the block 9 line the title names'+(cc&&code(best.x)&&code(best.x)!==cc?' (block 6 category code is '+P.b.catcode+')':''));
+  const c=cc&&L.find(x=>code(x)===cc);if(c) return out(c,'the block 9 line with the block 6 category code '+P.b.catcode);
+  return out(L[0],'the first primary line'+(cc?'; no line carries the block 6 category code '+P.b.catcode:''));}
  // A project with no 1391 says so, with the source the record was built from.
  function none(pid){const P=rec(pid);if(P&&P.lib&&P.lib.none) return P.lib.none;if(loaded(P)) return '';try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);if(!pp) return '';const f=(pp.funds||[]).map(l=>String(l.from||'')).filter(Boolean);
    if(f.some(x=>/MILCON|1391|J-?Book/i.test(x))) return '';if(f.length) return 'No 1391 – '+f[0];if(pp.srcref) return 'No 1391 – '+pp.srcref;}catch(e){}return '';}
@@ -510,7 +522,7 @@ window.Corbel1391=window.Corbel1391||(function(){
  function expected(pid){try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);const f=pp&&(pp.funds||[]).map(l=>String(l.from||'')).filter(x=>/MILCON.*\.pdf/i.test(x)).sort().pop();return f||'';}catch(e){return '';}}
  // Short text for a whole field, used where a tool shows the 1391 value beside its own.
  function txt(k,v){if(!has(v)) return '';if(k==='prim'||k==='sup') return v.map(lineTxt).join('; ');if(k==='eq') return v.map(x=>[x.item,x.approp&&'appropriation '+x.approp,x.fy&&'FY'+x.fy,kd(x.cost_k)].filter(Boolean).join(', ')).join('; ');if(k==='cost') return '$'+(N(v)/1e6).toFixed(1)+'M';if(k==='pct') return v.pct+'%'+(v.asof?' as of '+v.asof:'');return String(v);}
- return {rec,loaded,fields,none,expected,src,tag,txt,lineTxt,delivery};})();
+ return {rec,loaded,fields,none,expected,src,tag,txt,lineTxt,delivery,primary};})();
 
 /* CorbelReady – capability readiness, one rule for every tool (ADAM, the chat, and later HANK and the briefs).
    The question library is fixed and sourced (approved Dec 2026). Answers live on an ADAM requirement as r.ready = {sets, ans:{id:{st,by,owner,ev,at}}}.
@@ -712,7 +724,7 @@ const MAP={
   get:s=>({name:s.project?.name,installation:s.project?.installation,service:SVC[s.project?.service]||s.project?.service,scope:(()=>{const a=(s.alts||[]).find(x=>x.id===s.recommend?.alt);return a?scopeOf(a.type,a.name+' '+(a.desc||'')):undefined;})(),_src:'EARL recommendation',_ev:{'Economic analysis approved':s.recommend?.decision==='approved'?(s.recommend.date||today()):''}}),
   put:(s,c)=>{s.project=s.project||{};set(s.project,'name',c.name);set(s.project,'installation',c.installation);set(s.project,'service',c.service);}},
  piper:{skel:()=>({schema:'piper-1',b:{},ex:{}}),
-  get:s=>({name:s.b?.title,installation:s.b?.installation,number:s.b?.project_no,fy:s.b?.fy,catcode:s.b?.catcode,service:s.b?.component==='Defense Health Agency'?'DHA':s.b?.component,authorized:s.ex?.auth,cwe:s.ex?.cwe,scope:(()=>{const pl=(s.prim||[]).map(x=>x.item||'').join(' ');return scopeOf('',pl)||(has(s.b?.title)?scopeOf('',s.b.title)||scopeOf('',[s.n?.desc,s.n?.project].join(' ')):undefined);})(),qty:(()=>{if(has(s.pf?.qty)&&has(s.pf?.guc_i)) return qtyStr(s.pf.qty,s.pf.um||'SF');const l=(s.prim||[]).find(x=>has(x.qty));return l?qtyStr(l.qty,l.um):undefined;})(),...piperReviewCost(s),_src:s.mode==='review'?'PIPER review (Service 1391)':'PIPER build',_ev:{'1391 validated':(s.versions||[]).length?'':''}}),
+  get:s=>({name:s.b?.title,installation:s.b?.installation,number:s.b?.project_no,fy:s.b?.fy,catcode:s.b?.catcode,service:s.b?.component==='Defense Health Agency'?'DHA':s.b?.component,authorized:s.ex?.auth,cwe:s.ex?.cwe,scope:(()=>{const pl=(s.prim||[]).map(x=>x.item||'').join(' ');return scopeOf('',pl)||(has(s.b?.title)?scopeOf('',s.b.title)||scopeOf('',[s.n?.desc,s.n?.project].join(' ')):undefined);})(),qty:(()=>{if(has(s.pf?.qty)&&has(s.pf?.guc_i)) return qtyStr(s.pf.qty,s.pf.um||'SF');const pr=window.Corbel1391&&Corbel1391.primary(s);if(pr) return qtyStr(pr.qty,pr.um);const l=(s.prim||[]).find(x=>has(x.qty));return l?qtyStr(l.qty,l.um):undefined;})(),...(s.lib&&s.lib.file&&s.lib.rounded_k?{programmed:Number(s.lib.rounded_k)*1000,_srck:{programmed:'1391, '+s.lib.file+' p.'+((s.lib.pg||{}).b||'')}}:piperReviewCost(s)),_src:s.lib&&s.lib.file?'1391, '+s.lib.file+' p.'+((s.lib.pg||{}).b9||''):s.mode==='review'?'PIPER review (Service 1391)':'PIPER build',_ev:{'1391 validated':(s.versions||[]).length?'':''}}),
   put:(s,c)=>{s.b=s.b||{};s.ex=s.ex||{};set(s.b,'title',c.name);set(s.b,'installation',c.installation);set(s.b,'project_no',c.number);set(s.b,'fy',c.fy);set(s.b,'catcode',c.catcode);if(has(c.service)) s.b.component=PIPER_SVC[c.service]||c.service;set(s.ex,'auth',c.authorized);set(s.ex,'cwe',c.cwe);}},
  sophie:{skel:()=>({schema:'sophie-1',p:{}}),
   get:s=>({name:s.p?.title,installation:s.p?.installation,to:s.p?.contract,buildings:s.p?.buildings,_ev:{'SOW final':(s.sections||[]).length&&s.sections.every(x=>x.status==='final')?'@today':''}}),
@@ -1230,8 +1242,10 @@ let P=load()||BLANK();
 // A different value typed in PAULA is an override: it is saved, and marked as an override wherever the field shows.
 const F13MAP={scope_desc:'scope_desc',scope_auth:'qty',scope_unit:'unit',cwe:'cost',delivery:'delivery',catcode:'catcode',pe:'pe',baseline_finish:'baseline'};
 function apply1391(pr){if(!window.Corbel1391) return;(pr.projects||[]).forEach(p=>{if(p.sample) return;const C=Corbel1391.fields(p.id);const F={},fill={};
-  if(C){Object.entries(F13MAP).forEach(([f,k])=>{const x=C[k];if(!x) return;let v=x.v;if(f==='baseline_finish') v=String(v).slice(0,7)+'-01';if(f==='cwe') v=Number(v);F[f]={v,src:x.src};if(String(p[f]??'').trim()===''){fill[f]=p[f]===undefined?'':p[f];p[f]=v;}});
-   ['prim','sup','eq','eq_none','design_start','d35','dc','pct','award','start','complete','requirement','current','impact','alternative','plan','auth','ver','title','number'].forEach(k=>{if(C[k]) F[k]=C[k];});}
+  // once a construction contract is awarded the 1391 total is the pre-award estimate, not a current working estimate: it is shown, not filled in
+  const awd=N(p.award)>0||(p.awards||[]).some(a=>!a.rejected&&a.kind==='construction'&&!a.shared&&!a.prior);
+  if(C){Object.entries(F13MAP).forEach(([f,k])=>{const x=C[k];if(!x) return;let v=x.v;if(f==='baseline_finish') v=String(v).slice(0,7)+'-01';if(f==='cwe') v=Number(v);F[f]={v,src:x.src};if(f==='cwe'&&awd) return;if(String(p[f]??'').trim()===''){fill[f]=p[f]===undefined?'':p[f];p[f]=v;}});
+   ['primary','prim','sup','eq','eq_none','design_start','d35','dc','pct','award','start','complete','requirement','current','impact','alternative','plan','auth','ver','title','number'].forEach(k=>{if(C[k]) F[k]=C[k];});}
   const no=Corbel1391.none(p.id);
   Object.defineProperty(p,'f1391',{value:C?F:null,writable:true,configurable:true,enumerable:false});Object.defineProperty(p,'no1391',{value:no||'',writable:true,configurable:true,enumerable:false});
   Object.defineProperty(p,'_f13',{value:{fill,val:Object.fromEntries(Object.keys(fill).map(f=>[f,p[f]]))},writable:true,configurable:true,enumerable:false});
@@ -2107,10 +2121,10 @@ function dumbbell(p){const ms=p.milestones.filter(m=>m.baseline||m.forecast||m.a
  return s+'</svg>'+legend([['var(--seq250)','Baseline'],['var(--s1)','Forecast'],['var(--seq650)','Actual']]);}
 const FIELDS=[['name','Project title','wide'],['number','Project number'],['to','Task order / contract (links IRMA and QUINN)'],['service','Service','svc'],['installation','Installation'],['country','Country or state'],['lat','Latitude'],['lon','Longitude'],['phase','Lifecycle phase','phase'],['fy','Budget year (program fiscal year)'],['pm','Project manager'],['contractor','Contractor'],['delivery','Delivery method','deliv'],
  ['programmed','Programmed amount (1391) $'],['authorized','Authorized / appropriated $'],['award','Contract award $'],['cwe','Current working estimate $'],['obligated','Obligated $'],['expended','Expended $'],['ntp','Notice to proceed','date'],['baseline_finish','Baseline completion (BOD)','date'],['forecast_finish','Forecast completion','date'],['pct','Physical percent complete'],
- ['funded','Funds available to the project $'],['catcode','Category code'],['pe','Program element'],['scope_desc','Scope description (1391 block 10)','wide'],['scope_auth','Scope in the 1391 justification data (quantity)'],['scope_now','Scope now (same unit)'],['scope_unit','Scope unit (SF, LF, each…)'],
+ ['funded','Funds available to the project $'],['catcode','Category code'],['pe','Program element'],['scope_desc','Scope description (1391 block 10)','wide'],['scope_auth','Block 11 requirement (1391 scope quantity, as printed)'],['scope_now','Scope now (same unit)'],['scope_unit','Scope unit (SF, LF, each…)'],
  ['inst_code','Installation code (real property site code)'],['incr','Incrementally funded','yni'],['incr_future','Planned future increments ($, from the 1391)'],['incr_src','Increment plan source'],['fac_bldg','Existing facility (building) – used when there is no NORA record'],['fac_fci','Existing facility condition index (0–100)'],['fac_ls','Life-safety deficiencies (count)'],['fac_new','No existing facility (new mission)','yn'],['fac_src','Condition source (record or assessment)'],['cap_have','Capacity today'],['cap_need','Capacity required'],['cap_unit','Capacity unit (seats, MW, berths…)'],['srctype','Source of this record','srct'],['srcref','Source reference (document, notice or link)','wide']];
 // Values PAULA reads from the project's 1391 in PIPER's library. Each shows its source; a different value typed here is marked as an override, and the 1391 is not changed.
-const F13L={scope_desc:'Scope description',scope_auth:'Scope quantity',scope_unit:'Scope unit',cwe:'Current working estimate',delivery:'Delivery method',catcode:'Category code',pe:'Program element',baseline_finish:'Baseline completion'};
+const F13L={scope_desc:'Scope description',scope_auth:'Block 11 requirement',scope_unit:'Scope unit',cwe:'Current working estimate',delivery:'Delivery method',catcode:'Category code',pe:'Program element',baseline_finish:'Baseline completion'};
 const f13same=(a,b)=>String(a??'').trim().toLowerCase()===String(b??'').trim().toLowerCase()||(N(a)&&N(a)===N(b)&&!/[a-z]/i.test(String(a)+String(b)));
 function f13fmt(k,v){if(k==='cwe') return M(N(v));if(k==='baseline_finish') return fd(v);return String(v);}
 function f13Over(p,k){const x=p.f1391&&p.f1391[k];return !!(x&&String(p[k]??'').trim()!==''&&!f13same(p[k],x.v));}
@@ -2118,8 +2132,8 @@ function f13Note(p,k){const x=p.f1391&&p.f1391[k];if(!x) return '';return '<div 
 function f13Panel(p){const F=p.f1391;if(!F){const e=window.Corbel1391?Corbel1391.expected(p.id):'';return '<div class="panel"><h3 style="margin-top:0">DD Form 1391</h3><p class="small">'+(p.no1391?esc(p.no1391):e?'No 1391 loaded in PIPER yet. The funding lines cite '+esc(e)+'.':'No 1391 in PIPER for this project.')+' <a href="#" id="go1391">Open PIPER</a></p></div>';}
  const T=window.Corbel1391?Corbel1391.txt:(k,v)=>String(v);const row=(l,k,f)=>F[k]?'<tr><td>'+l+'</td><td>'+esc(f?f(F[k].v):T(k,F[k].v))+'</td><td class="small">(from '+esc(F[k].src)+')</td></tr>':'';const mo=v=>{const m=String(v).match(/^(\d{4})-(\d{2})/);return m?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]+' '+m[1]:String(v);};
  return '<div class="panel"><h3 style="margin-top:0">From the 1391'+(F.ver?' – '+esc(F.ver.v):'')+'</h3><p class="small">Read from the project’s 1391 in PIPER. PAULA keeps no copy: change the 1391 in PIPER, or type an override in the field below (it is marked as an override). <a href="#" id="go1391">Open in PIPER</a></p><table class="ptable"><tbody>'+
-  row('Scope description','scope_desc')+row('Scope quantity','qty',v=>N(v).toLocaleString('en-US')+' '+(F.unit?F.unit.v:''))+row('1391 cost (total request, rounded)','cost')+row('Delivery method','delivery')+row('Category code','catcode')+row('Program element','pe')+
-  row('Design start','design_start',mo)+row('35% design','d35',mo)+row('Design complete','dc',mo)+row('Percent designed','pct')+row('Construction award (planned)','award',mo)+row('Construction start (planned)','start',mo)+row('Construction completion (planned)','complete',mo)+row('Baseline completion','baseline',mo)+
+  row('Scope description','scope_desc')+(F.primary?'<tr><td>Primary quantity</td><td>'+esc(N(F.primary.v.qty).toLocaleString('en-US')+' '+F.primary.v.um+' – '+F.primary.v.item)+'<div class="small">'+esc(F.primary.v.why)+'</div></td><td class="small">(from '+esc(F.primary.src)+')</td></tr>':'')+row('Block 11 requirement','scope_auth',v=>N(v).toLocaleString('en-US')+' '+(F.scope_unit?F.scope_unit.v:'')+' (as printed)')+row('1391 cost (total request, rounded)','cwe',v=>M(N(v)))+row('Delivery method','delivery')+row('Category code','catcode')+row('Program element','pe')+
+  row('Design start','design_start',mo)+row('35% design','d35',mo)+row('Design complete','dc',mo)+row('Percent designed','pct')+row('Construction award (planned)','award',mo)+row('Construction start (planned)','start',mo)+row('Construction completion (planned)','complete',mo)+row('Baseline completion','baseline_finish',mo)+
   (F.plan?'<tr><td>Planned obligations / planned outlays (1391 spending plan)</td><td>'+esc(planTxt(F.plan.v))+'</td><td class="small">(from '+esc(F.plan.src)+')</td></tr>':'')+row('Primary facilities','prim')+row('Supporting facilities','sup')+(F.eq?row('Equipment from other appropriations','eq'):F.eq_none?'<tr><td>Equipment from other appropriations</td><td>None – the 1391 says N/A</td><td class="small">(from '+esc(F.eq_none.src)+')</td></tr>':'')+'</tbody></table></div>';}
 // The 1391 spending plan: cumulative planned obligations and outlays at the latest month on or before today, and at the end of the plan.
 function planTxt(pl){const R=(pl&&pl.rows)||[];if(!R.length) return '';const now=today().slice(0,7);const at=R.filter(r=>r[0]<=now).pop()||R[0],end=R[R.length-1];const k=v=>'$'+Math.round(N(v)).toLocaleString('en-US')+'K';

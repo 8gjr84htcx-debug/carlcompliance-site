@@ -353,7 +353,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel158',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel159',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -500,9 +500,21 @@ window.Corbel1391=window.Corbel1391||(function(){
   if(L.baseline&&L.baseline.v) F.baseline={v:ym(L.baseline.v),src:'1391, '+L.baseline.file+(L.baseline.p?' p.'+L.baseline.p:'')+(L.baseline.note?' – '+L.baseline.note:'')};else if(ym(s.complete)) F.baseline={v:ym(s.complete),src:src(P,'b12')};
   const eq=(P.eq||[]).filter(x=>has(x.item)||has(x.cost));if(eq.length) put('eq',eq.map(x=>({item:x.item,approp:x.approp||x.appropriation||'',fy:x.fy||'',cost_k:N(x.cost)})),'eq');else if(L.eq_none) F.eq_none={v:true,src:src(P,'eq')};
   const alt=[n.additional,n.requirement,n.current].join(' ').split(/(?<=\.)\s+/).filter(t=>/\balternative/i.test(t));if(alt.length) put('alternative',alt.join(' '),'n11b');
+  {const pr=primary(P);if(pr) F.primary={v:pr,src:src(P,'b9')};}
   if((L.auth||[]).length) F.auth={v:L.auth,src:src(P,'auth')};
   if(L.plan&&(L.plan.rows||[]).length) F.plan={v:L.plan,src:src(P,'plan')};
   if(L.ver) F.ver={v:L.ver,src:src(P,'b')};return F;}
+ // Primary quantity: one rule everywhere. The block 9 line the project title names; else the line carrying the block 6 category code; else the first primary line with a quantity.
+ // Lines measure different things (apron, taxiway, shoulder), so they are never added together. Block 11's requirement is shown on its own, as printed.
+ function primary(P){const L=((P&&P.prim)||[]).filter(x=>N(x.qty)&&String(x.um||'').toUpperCase()!=='LS');if(!L.length) return null;
+  const clean=t=>' '+String(t||'').toUpperCase().replace(/\(.*?\)|\bCC\d{5}\b/g,' ').replace(/[^A-Z0-9]+/g,' ').replace(/\s+/g,' ').trim()+' ';
+  const code=x=>String(x.code||((String(x.item||'').match(/\((\d{3}-\d{3})\)/)||[])[1])||'').replace(/\D/g,'');
+  const out=(x,why)=>({item:String(x.item||'').replace(/\s+/g,' ').trim(),qty:N(x.qty),um:String(x.um||'').trim(),code:code(x),why});
+  const T=clean(P.b&&P.b.title);let best=null;L.forEach(x=>{const n=clean(x.item).trim();if(n.length<3) return;const i=T.indexOf(' '+n+' ');if(i>=0&&(!best||i<best.i)) best={x,i};});
+  const cc=String((P.b&&P.b.catcode)||'').replace(/\D/g,'');
+  if(best) return out(best.x,'the block 9 line the title names'+(cc&&code(best.x)&&code(best.x)!==cc?' (block 6 category code is '+P.b.catcode+')':''));
+  const c=cc&&L.find(x=>code(x)===cc);if(c) return out(c,'the block 9 line with the block 6 category code '+P.b.catcode);
+  return out(L[0],'the first primary line'+(cc?'; no line carries the block 6 category code '+P.b.catcode:''));}
  // A project with no 1391 says so, with the source the record was built from.
  function none(pid){const P=rec(pid);if(P&&P.lib&&P.lib.none) return P.lib.none;if(loaded(P)) return '';try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);if(!pp) return '';const f=(pp.funds||[]).map(l=>String(l.from||'')).filter(Boolean);
    if(f.some(x=>/MILCON|1391|J-?Book/i.test(x))) return '';if(f.length) return 'No 1391 – '+f[0];if(pp.srcref) return 'No 1391 – '+pp.srcref;}catch(e){}return '';}
@@ -510,7 +522,7 @@ window.Corbel1391=window.Corbel1391||(function(){
  function expected(pid){try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);const f=pp&&(pp.funds||[]).map(l=>String(l.from||'')).filter(x=>/MILCON.*\.pdf/i.test(x)).sort().pop();return f||'';}catch(e){return '';}}
  // Short text for a whole field, used where a tool shows the 1391 value beside its own.
  function txt(k,v){if(!has(v)) return '';if(k==='prim'||k==='sup') return v.map(lineTxt).join('; ');if(k==='eq') return v.map(x=>[x.item,x.approp&&'appropriation '+x.approp,x.fy&&'FY'+x.fy,kd(x.cost_k)].filter(Boolean).join(', ')).join('; ');if(k==='cost') return '$'+(N(v)/1e6).toFixed(1)+'M';if(k==='pct') return v.pct+'%'+(v.asof?' as of '+v.asof:'');return String(v);}
- return {rec,loaded,fields,none,expected,src,tag,txt,lineTxt,delivery};})();
+ return {rec,loaded,fields,none,expected,src,tag,txt,lineTxt,delivery,primary};})();
 
 /* CorbelReady – capability readiness, one rule for every tool (ADAM, the chat, and later HANK and the briefs).
    The question library is fixed and sourced (approved Dec 2026). Answers live on an ADAM requirement as r.ready = {sets, ans:{id:{st,by,owner,ev,at}}}.
@@ -815,6 +827,10 @@ window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:
 
 
 
+
+
+
+
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NORA – Needs, Options, and Requirements Analyst</title>
 <script id="ms-core">window.MS_TOOL='nora';
@@ -874,7 +890,7 @@ const MAP={
   get:s=>({name:s.project?.name,installation:s.project?.installation,service:SVC[s.project?.service]||s.project?.service,scope:(()=>{const a=(s.alts||[]).find(x=>x.id===s.recommend?.alt);return a?scopeOf(a.type,a.name+' '+(a.desc||'')):undefined;})(),_src:'EARL recommendation',_ev:{'Economic analysis approved':s.recommend?.decision==='approved'?(s.recommend.date||today()):''}}),
   put:(s,c)=>{s.project=s.project||{};set(s.project,'name',c.name);set(s.project,'installation',c.installation);set(s.project,'service',c.service);}},
  piper:{skel:()=>({schema:'piper-1',b:{},ex:{}}),
-  get:s=>({name:s.b?.title,installation:s.b?.installation,number:s.b?.project_no,fy:s.b?.fy,catcode:s.b?.catcode,service:s.b?.component==='Defense Health Agency'?'DHA':s.b?.component,authorized:s.ex?.auth,cwe:s.ex?.cwe,scope:(()=>{const pl=(s.prim||[]).map(x=>x.item||'').join(' ');return scopeOf('',pl)||(has(s.b?.title)?scopeOf('',s.b.title)||scopeOf('',[s.n?.desc,s.n?.project].join(' ')):undefined);})(),qty:(()=>{if(has(s.pf?.qty)&&has(s.pf?.guc_i)) return qtyStr(s.pf.qty,s.pf.um||'SF');const l=(s.prim||[]).find(x=>has(x.qty));return l?qtyStr(l.qty,l.um):undefined;})(),...piperReviewCost(s),_src:s.mode==='review'?'PIPER review (Service 1391)':'PIPER build',_ev:{'1391 validated':(s.versions||[]).length?'':''}}),
+  get:s=>({name:s.b?.title,installation:s.b?.installation,number:s.b?.project_no,fy:s.b?.fy,catcode:s.b?.catcode,service:s.b?.component==='Defense Health Agency'?'DHA':s.b?.component,authorized:s.ex?.auth,cwe:s.ex?.cwe,scope:(()=>{const pl=(s.prim||[]).map(x=>x.item||'').join(' ');return scopeOf('',pl)||(has(s.b?.title)?scopeOf('',s.b.title)||scopeOf('',[s.n?.desc,s.n?.project].join(' ')):undefined);})(),qty:(()=>{if(has(s.pf?.qty)&&has(s.pf?.guc_i)) return qtyStr(s.pf.qty,s.pf.um||'SF');const pr=window.Corbel1391&&Corbel1391.primary(s);if(pr) return qtyStr(pr.qty,pr.um);const l=(s.prim||[]).find(x=>has(x.qty));return l?qtyStr(l.qty,l.um):undefined;})(),...(s.lib&&s.lib.file&&s.lib.rounded_k?{programmed:Number(s.lib.rounded_k)*1000,_srck:{programmed:'1391, '+s.lib.file+' p.'+((s.lib.pg||{}).b||'')}}:piperReviewCost(s)),_src:s.lib&&s.lib.file?'1391, '+s.lib.file+' p.'+((s.lib.pg||{}).b9||''):s.mode==='review'?'PIPER review (Service 1391)':'PIPER build',_ev:{'1391 validated':(s.versions||[]).length?'':''}}),
   put:(s,c)=>{s.b=s.b||{};s.ex=s.ex||{};set(s.b,'title',c.name);set(s.b,'installation',c.installation);set(s.b,'project_no',c.number);set(s.b,'fy',c.fy);set(s.b,'catcode',c.catcode);if(has(c.service)) s.b.component=PIPER_SVC[c.service]||c.service;set(s.ex,'auth',c.authorized);set(s.ex,'cwe',c.cwe);}},
  sophie:{skel:()=>({schema:'sophie-1',p:{}}),
   get:s=>({name:s.p?.title,installation:s.p?.installation,to:s.p?.contract,buildings:s.p?.buildings,_ev:{'SOW final':(s.sections||[]).length&&s.sections.every(x=>x.status==='final')?'@today':''}}),
