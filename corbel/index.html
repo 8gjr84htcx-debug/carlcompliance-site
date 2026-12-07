@@ -353,7 +353,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel156',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel157',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -469,7 +469,50 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
  window.CorbelIssues={used:used,open:openPanel,log:openLog,load:load,build:BUILD,snapshot:snapshot,_errs:ERRS};
 })();
 </script>
-<script id="corbel-rd">/* CorbelReady – capability readiness, one rule for every tool (ADAM, the chat, and later HANK and the briefs).
+<script id="corbel-rd">// Corbel1391: the project's current DD Form 1391, read from PIPER's library (milcon_store.projects[id].tools.piper).
+// Every tool reads the 1391 from here; none keeps its own copy. Each value carries where it came from:
+// "1391, <file> p.<n>" for a loaded budget-book 1391, "1391, <file>" for a Service 1391 read in review, "1391, built in PIPER" otherwise.
+window.Corbel1391=window.Corbel1391||(function(){
+ const g=k=>{try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}};
+ const has=v=>v!==undefined&&v!==null&&String(v).trim()!=='';
+ const N=v=>Number(String(v??'').replace(/[^\d.\-]/g,''))||0;
+ function store(){return g('milcon_store')||{projects:{}};}
+ // The record PIPER holds for a project. The active project's copy lives under piper_project while a tool has it open.
+ function rec(pid){const s=store();const p=s.projects&&s.projects[pid];let P=p&&p.tools&&p.tools.piper;if(s.active===pid){const live=g('piper_project');if(live&&live.b&&(!P||live.id===P.id||!P.id)) P=live;}return P||null;}
+ function loaded(P){return !!(P&&(P.lib&&P.lib.file||P.built||(P.review&&P.review.src)||(P.b&&has(P.b.title)&&((P.prim||[]).length||N(P.pf&&P.pf.qty)))));}
+ function src(P,blk){if(!P) return '';if(P.lib&&P.lib.file){const pg=(P.lib.pg||{})[blk];return '1391, '+P.lib.file+(pg?' p.'+pg:'');}if(P.review&&P.review.src&&P.review.src.file) return '1391, '+P.review.src.file;return '1391, built in PIPER';}
+ const tag=s=>s?'(from '+s+')':'';
+ const ym=v=>{v=String(v||'');return /^\d{4}-\d{2}/.test(v)?v.slice(0,7):'';};
+ const kd=v=>'$'+Math.round(N(v)).toLocaleString('en-US')+'K';
+ function lineTxt(x){const q=N(x.qty)&&x.um!=='LS'?Number(N(x.qty)).toLocaleString('en-US')+' '+(x.um||''):(x.um||'');return String(x.item||'')+(q?' – '+q:'')+(has(x.cost_k)?', '+kd(x.cost_k):'');}
+ function delivery(acq){acq=String(acq||'');return /troop/i.test(acq)?'Troop labor':/design[\s-]*bid[\s-]*build|\bdbb\b/i.test(acq)?'Design-bid-build':/design[\s-]*build|\bdb\b/i.test(acq)?'Design-build':'';}
+ // The values other tools read, each {v, src}. Nothing is invented: a value the 1391 does not state is left out.
+ function fields(pid){const P=rec(pid);if(!loaded(P)) return null;const F={},put=(k,v,blk)=>{if(has(v)&&!(Array.isArray(v)&&!v.length)) F[k]={v,src:src(P,blk)};};const b=P.b||{},n=P.n||{},s=P.s12||{},L=P.lib||{};
+  put('title',b.title,'b');put('number',b.project_no,'b');put('installation',b.installation,'b');put('fy',b.fy,'b');put('catcode',b.catcode,'b');put('pe',b.pe,'b');
+  put('scope_desc',n.desc,'n10');put('qty',N(n.req)?String(N(n.req)):'', 'n11');put('unit',N(n.req)?n.um:'','n11');
+  put('project',n.project,'n11');put('requirement',n.requirement,'n11');put('current',n.current,'n11b');put('impact',n.impact,'n11b');put('additional',n.additional,'n11b');put('joint',n.joint,'n11b');
+  const lines=a=>(a||[]).map(x=>({item:x.item,um:x.um,qty:x.qty,cost_k:has(x.cost_k)?N(x.cost_k):Math.round(N(x.qty)*N(x.unit)/1000)}));
+  put('prim',lines(P.prim),'b9');put('sup',lines(P.sup),'b9');
+  const tot=L.rounded_k?N(L.rounded_k)*1000:(P.review&&P.review.form&&N(P.review.form.block8))?N(P.review.form.block8)*1000:0;if(tot) put('cost',tot,'b9');
+  put('delivery',delivery(s.acq)||(L.delivery||''),'b12');put('design_start',ym(s.ds),'b12');put('d35',ym(s.d35),'b12');put('dc',ym(s.dc),'b12');
+  if(has(s.pct)) put('pct',{pct:N(s.pct),asof:s.asof||''},'b12');put('award',ym(s.award),'b12');put('start',ym(s.start),'b12');put('complete',ym(s.complete),'b12');
+  {const pc=N(s.pct);if(F.d35&&pc>=35) F.d35.done=true;if(F.dc&&pc>=100) F.dc.done=true;}
+  if(L.baseline&&L.baseline.v) F.baseline={v:ym(L.baseline.v),src:'1391, '+L.baseline.file+(L.baseline.p?' p.'+L.baseline.p:'')+(L.baseline.note?' – '+L.baseline.note:'')};else if(ym(s.complete)) F.baseline={v:ym(s.complete),src:src(P,'b12')};
+  const eq=(P.eq||[]).filter(x=>has(x.item)||has(x.cost));if(eq.length) put('eq',eq.map(x=>({item:x.item,approp:x.approp||x.appropriation||'',fy:x.fy||'',cost_k:N(x.cost)})),'eq');else if(L.eq_none) F.eq_none={v:true,src:src(P,'eq')};
+  const alt=[n.additional,n.requirement,n.current].join(' ').split(/(?<=\.)\s+/).filter(t=>/\balternative/i.test(t));if(alt.length) put('alternative',alt.join(' '),'n11b');
+  if((L.auth||[]).length) F.auth={v:L.auth,src:src(P,'auth')};
+  if(L.plan&&(L.plan.rows||[]).length) F.plan={v:L.plan,src:src(P,'plan')};
+  if(L.ver) F.ver={v:L.ver,src:src(P,'b')};return F;}
+ // A project with no 1391 says so, with the source the record was built from.
+ function none(pid){const P=rec(pid);if(P&&P.lib&&P.lib.none) return P.lib.none;if(loaded(P)) return '';try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);if(!pp) return '';const f=(pp.funds||[]).map(l=>String(l.from||'')).filter(Boolean);
+   if(f.some(x=>/MILCON|1391|J-?Book/i.test(x))) return '';if(f.length) return 'No 1391 – '+f[0];if(pp.srcref) return 'No 1391 – '+pp.srcref;}catch(e){}return '';}
+ // Where the 1391 for a project is expected (budget-book page) when it has not been loaded yet.
+ function expected(pid){try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);const f=pp&&(pp.funds||[]).map(l=>String(l.from||'')).filter(x=>/MILCON.*\.pdf/i.test(x)).sort().pop();return f||'';}catch(e){return '';}}
+ // Short text for a whole field, used where a tool shows the 1391 value beside its own.
+ function txt(k,v){if(!has(v)) return '';if(k==='prim'||k==='sup') return v.map(lineTxt).join('; ');if(k==='eq') return v.map(x=>[x.item,x.approp&&'appropriation '+x.approp,x.fy&&'FY'+x.fy,kd(x.cost_k)].filter(Boolean).join(', ')).join('; ');if(k==='cost') return '$'+(N(v)/1e6).toFixed(1)+'M';if(k==='pct') return v.pct+'%'+(v.asof?' as of '+v.asof:'');return String(v);}
+ return {rec,loaded,fields,none,expected,src,tag,txt,lineTxt,delivery};})();
+
+/* CorbelReady – capability readiness, one rule for every tool (ADAM, the chat, and later HANK and the briefs).
    The question library is fixed and sourced (approved Dec 2026). Answers live on an ADAM requirement as r.ready = {sets, ans:{id:{st,by,owner,ev,at}}}.
    Construction complete is ADAM's capability date (latest required project). Infrastructure available waits on every "infra" question;
    capability available waits on those and every "cap" question. A No or an Unknown leaves the date open. A planned Yes is never proof. */
@@ -483,7 +526,14 @@ function sets(r){var x=r&&r.ready&&r.ready.sets;return ['B'].concat(Array.isArra
 function qs(r){var S=sets(r);return LIB.questions.filter(function(q){return S.indexOf(q.g)>=0;});}
 function ans(r,id){var a=(r&&r.ready&&r.ready.ans&&r.ready.ans[id])||{};
  // B-J1 follows the location's JADP record: complete answers it Yes; anything else leaves the requirement's own answer, which is unanswered until someone sets it.
- if(id==='B-J1'&&window.CorbelDates){var L=CorbelDates.loc(r&&r.location);if(L.jadp==='complete') return {st:'yes',by:L.jadpDate||'',ev:'Location record: JADP complete'+(L.src?' ('+L.src+')':''),auto:'location'};}return a;}
+ if(id==='B-J1'&&window.CorbelDates){var L=CorbelDates.loc(r&&r.location);if(L.jadp==='complete') return {st:'yes',by:L.jadpDate||'',ev:'Location record: JADP complete'+(L.src?' ('+L.src+')':''),auto:'location'};}
+ // B-M2 and B-F1 start from the linked projects' 1391s (PIPER's library) until someone answers them: B-M2 from the equipment table, B-F1's basis from the supporting facilities. Both stay editable.
+ if((id==='B-M2'||id==='B-F1')&&window.Corbel1391&&(!a.st||a.st==='unk')&&!a.ev){var parts=[],none=[];((r&&r.links)||[]).filter(function(l){return l.role!=='supports';}).forEach(function(l){var F=Corbel1391.fields(l.pid);if(!F) return;var nm=(F.number&&F.number.v)||(F.title&&F.title.v)||l.pid;
+   if(id==='B-M2'){if(F.eq) parts.push(nm+': '+Corbel1391.txt('eq',F.eq.v)+' (from '+F.eq.src+')');else if(F.eq_none) none.push(nm+' (from '+F.eq_none.src+')');}else if(F.sup) parts.push(nm+': '+Corbel1391.txt('sup',F.sup.v)+' (from '+F.sup.src+')');});
+  if(id==='B-M2'&&parts.length) return {st:'yes',by:a.by||'',owner:a.owner||'',ev:'Listed on the 1391 as equipment from other appropriations – '+parts.join('; '),pre:'1391',note:none.length?'No other-appropriation equipment on '+none.join('; '):''};
+  if(id==='B-M2'&&none.length) return Object.assign({},a,{note:'The 1391 lists no other-appropriation equipment – '+none.join('; ')});
+  if(id==='B-F1'&&parts.length) return Object.assign({},a,{ev:'Supporting facilities on the 1391 – '+parts.join('; '),pre:'1391'});}
+ return a;}
 // Ask-by: the earlier of the question's project milestone (1391 validated, 35% design, contract award, beneficial occupancy) and the need date less its lead time.
 // Once the milestone is actually past, the question is a confirmation ("is it in the plan or contract?"), not an overdue question.
 var MSN={'1391':'1391 validated','35':'35% design','award':'Contract award','bod':'Beneficial occupancy'};
@@ -491,8 +541,10 @@ function milestones(r,byId){var M={};if(!byId) return M;(r.links||[]).filter(fun
  Object.keys(MSN).forEach(function(k){var m=(p.milestones||[]).filter(function(x){return x.name===MSN[k];})[0];var d=m?String(m.actual||m.forecast||m.baseline||'').slice(0,7):'';
   var passed=!!(m&&m.actual)||(k==='award'&&+p.award>0),cal=false;
   // no date of its own: the budget-year calendar gives one, marked as from the calendar
+  // the project's 1391 (PIPER's library) gives the planned date before the budget-year calendar does; a design date the 1391's percent designed already covers counts as done
+  var F=window.Corbel1391&&Corbel1391.fields(p.id),fk={'35':'d35','award':'award','bod':'complete'}[k],s13='';if(F&&fk&&F[fk]){var fd13=String(F[fk].v).slice(0,7);if(!d){d=fd13;s13=F[fk].src;if(F[fk].done) passed=true;}else if(d===fd13) s13=F[fk].src;}
   if(!d&&!passed&&window.CorbelDates){var c=CorbelDates.msDate(p,MSN[k]);if(c&&c.cal){d=c.d;passed=!!c.passed;cal=true;}}
-  if(!d&&!passed) return;var x=M[k]=M[k]||{d:'',passed:true,cal:false};if(d&&(!x.d||d<x.d)){x.d=d;x.cal=cal;}x.passed=x.passed&&passed;});});return M;}
+  if(!d&&!passed) return;var x=M[k]=M[k]||{d:'',passed:true,cal:false};if(d&&(!x.d||d<x.d)){x.d=d;x.cal=cal;x.s13=s13;}x.passed=x.passed&&passed;});});return M;}
 // Host-nation and Freely Associated State agreements take the long-pole lead time (a setting; blank uses the longest in the library).
 function leadFor(r,q){var lm=q.leadmo||LEADMO[q.lead]||12;if((q.id==='B-Y1'||q.id==='B-Y2')&&window.CorbelDates){var ty=CorbelDates.loc(r&&r.location).type;if(ty==='fas'||ty==='hn'){var lp=+(((ownerAll()||{}).t||{}).longPole)||0;var mx=LIB.questions.reduce(function(a,x){return Math.max(a,x.leadmo||0);},0);lm=Math.max(lm,lp||mx);}}return lm;}
 function ownerAll(){try{return JSON.parse(localStorage.getItem('adam_portfolio')||'null');}catch(e){return null;}}
@@ -597,6 +649,13 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O)+(x.jadp?' · '+x.jadp:''),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate,locOwner:locOwner,leadFor:leadFor};})();
 </script>
+
+
+
+
+
+
+
 
 
 
@@ -1755,7 +1814,7 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
  var vf={};((ve&&ve.assessments)||[]).forEach(function(a){(a.findings||[]).forEach(function(f){if(['closed','notacc'].indexOf(f.status||'open')>=0) return;var r=(f.ev||[]).length?(f.rating||'unk'):'unk';var x=vf[f.pid]=vf[f.pid]||{problems:0,concerns:0,items:[]};if(r==='problem') x.problems++;if(r==='concern') x.concerns++;if(f.title||f.text) x.items.push(String(f.title||f.text).slice(0,120));});});
  var projs=P.map(function(p){var F=window.CorbelDates&&CorbelDates.projFinish(p);var g=p.gates||{};var gOpen=Object.keys(GATE).filter(function(k){var x=g[k];return !x||!x.st||['done','na'].indexOf(x.st)<0;});
   var o={name:p.name,installation:p.installation||'',service:p.service||'',fy:p.fy?'FY'+p.fy:'',phase:PHASE[N(p.phase)]||'',delivery:p.delivery||'',authority:p.authority||'',
-   programmed:M(p.programmed),authorized:M(p.authorized),current_estimate:M(p.ecc||p.cwe),award:M(p.award),obligated:M(p.obligated),expended:M(p.expended),
+   programmed:M(p.programmed),authorized:M(p.authorized),current_estimate:M(p.ecc||p.cwe),award:M(p.award),obligated:M(p.obligated),expended:M(p.expended)||(p.expended_note||''),shared_contracts:(p.awards||[]).filter(function(a){return !a.rejected&&a.shared&&a.kind==='construction';}).map(function(a){return a.piid+': award '+M(a.award_amt||a.value)+', current '+M(a.current||a.value)+', obligated '+M(a.obligated)+' – shared contract, not split by project; count once in any total';}),
    need_date:fm(p.need_date),completion:F?fd(F.date)+' ('+(F.kind==='actual'?'actual':F.est?'estimate':F.kind==='projected'?'projected; this date already includes the knock-on delay below':F.src||F.kind)+')':'none on record',
    infrastructure_available:p.seq&&N(p.seq.infra_mo)>0?p.seq.infra_mo+' months after construction completes, waiting on '+(p.seq.infra_why||'utilities'):'when construction completes',
    knock_on_delay:p.seq&&p.seq.slip>0?Math.round(p.seq.slip/30.4)+' months, already counted in the completion date; chain: '+p.seq.chain:'',
