@@ -353,7 +353,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel154',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel155',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -3580,7 +3580,7 @@ const AUTHMONEY={'2802':'MILCON','RECON':'MILCON','IPUMC':'Minor construction','
 function moneyOf(p){const L=funds(p);if(!L.length) return AUTHMONEY[p.authority]?[AUTHMONEY[p.authority]]:[];return [...new Set(L.map(l=>moneyKind(acctKey(l,p))))];}
 // Where a project record comes from. Service budget books miss most minor construction and planning-stage posture work, so other public sources fill the gap over time.
 const SRCTYPES=['Budget book','Public announcement','Federal Register','Environmental document','Other public release','Internal record'];
-function srcTypeOf(p){return p.srctype||(p.docsrc||(p.gates&&p.gates.design&&/\.pdf/i.test(String(p.gates.design.src||'')))?'Budget book':'');}
+function srcTypeOf(p){return p.srctype||(p.radd?'Other public release':'')||(p.docsrc||(p.gates&&p.gates.design&&/\.pdf/i.test(String(p.gates.design.src||'')))?'Budget book':'');}
 const LEGACY={'P&D':'PD','FSRM':'OM','HN':'HN-OTH','Other':'OTH'};
 function acctKey(l,p){let k=l.src||'';if(LEGACY[k]) return LEGACY[k];if(k==='MILCON'){const s=String((p&&p.service)||'').toLowerCase();return s==='army'?'MCON-A':/navy|marine/.test(s)?'MCON-N':/air|space/.test(s)?'MCON-AF':'MCON-DW';}return k||'OTH';}
 const ACC=k=>ACCTS.find(a=>a[0]===k)||ACCTS[ACCTS.length-1];

@@ -338,7 +338,7 @@
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel154',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel155',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -582,6 +582,7 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O)+(x.jadp?' · '+x.jadp:''),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate,locOwner:locOwner,leadFor:leadFor};})();
 </script>
+
 
 
 
