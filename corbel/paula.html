@@ -37,7 +37,7 @@
   // Stored data brought up to newer starting data carries that version in its own record: the label follows the data, not the day this browser was first seeded.
   try{var pa=JSON.parse(g.call(ls,'pf:'+cur()+':paula_project')||'null'),dv=pa&&pa.startingData;if(dv&&vNewer(dv,sv)){sv=dv;s.call(ls,'pf:'+cur()+':corbel_seeded',dv);}}catch(e){}
   var sm=sv.match(/^(\d{4})-(\d\d)-(\d\d)/),sv2=(sv.match(/-(ip\d+)$/)||[])[1],sd=sm?' Starting data of '+(+sm[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+sm[2]-1]+' '+sm[1]+(sv2?' ('+sv2+')':'')+'.':'';
-  d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – Indo-Pacific projects from every Service’s public FY2022 to FY2027 MILCON budget books, for practice; kept apart from your real projects. Built from Service budget books; minor construction and planning-stage posture projects are mostly not shown.'+sd:' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
+  d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – Indo-Pacific projects from every Service’s public FY2019 to FY2027 MILCON budget books (FY2022 on, plus older years for projects still open), for practice; kept apart from your real projects. Built from Service budget books; minor construction and planning-stage posture projects are mostly not shown.'+sd:' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
   document.body.insertBefore(d,document.body.firstChild);}
  document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a&&cur()&&!a.hasAttribute('data-no-pf')&&!window.__corbelNoPf){var n=a.getAttribute('download')||'';if(n&&n.indexOf('TEST_')!==0) a.setAttribute('download','TEST_'+n);}},true);
  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',band);else band();
@@ -353,7 +353,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel157',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel158',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -542,7 +542,9 @@ function milestones(r,byId){var M={};if(!byId) return M;(r.links||[]).filter(fun
   var passed=!!(m&&m.actual)||(k==='award'&&+p.award>0),cal=false;
   // no date of its own: the budget-year calendar gives one, marked as from the calendar
   // the project's 1391 (PIPER's library) gives the planned date before the budget-year calendar does; a design date the 1391's percent designed already covers counts as done
-  var F=window.Corbel1391&&Corbel1391.fields(p.id),fk={'35':'d35','award':'award','bod':'complete'}[k],s13='';if(F&&fk&&F[fk]){var fd13=String(F[fk].v).slice(0,7);if(!d){d=fd13;s13=F[fk].src;if(F[fk].done) passed=true;}else if(d===fd13) s13=F[fk].src;}
+  // A 1391 date the design percent confirms is "from 1391"; any other is a planned date, labelled with the 1391 it comes from. A planned date already past counts as a past milestone.
+  var F=window.Corbel1391&&Corbel1391.fields(p.id),fk={'35':'d35','award':'award','bod':'complete'}[k],s13='';if(F&&fk&&F[fk]){var fd13=String(F[fk].v).slice(0,7),vr=F.ver?String(F.ver.v).replace(/ budget 1391.*$/,' 1391'):'1391',lb=F[fk].done?'from '+F[fk].src:'planned, '+vr+' – '+String(F[fk].src).replace(/^1391, /,'');
+   if(!d){d=fd13;s13=lb;if(F[fk].done||fd13<new Date().toLocaleDateString('en-CA').slice(0,7)) passed=true;}else if(d===fd13) s13=lb;}
   if(!d&&!passed&&window.CorbelDates){var c=CorbelDates.msDate(p,MSN[k]);if(c&&c.cal){d=c.d;passed=!!c.passed;cal=true;}}
   if(!d&&!passed) return;var x=M[k]=M[k]||{d:'',passed:true,cal:false};if(d&&(!x.d||d<x.d)){x.d=d;x.cal=cal;x.s13=s13;}x.passed=x.passed&&passed;});});return M;}
 // Host-nation and Freely Associated State agreements take the long-pole lead time (a setting; blank uses the longest in the library).
@@ -2071,14 +2073,14 @@ function vOne(){const p=CUR;if(!p){VIEW='proj';return render();}const v=$('#view
  ({ov:pOv,edit:pEdit,prog:pProg,ms:pMs,risk:pRisk,hist:pHist})[PTAB](p,h);if(PTAB==='ov') recMount(p);const bx=document.getElementById('bAIx');if(bx) bx.onclick=()=>aiExplain(p);}
 // The one project record (shared with every Corbel tool): cost, scope, primary quantity and need date, with where each came from and anything waiting to be settled.
 function recMount(p){if(!window.MS||!MS.has||!MS.has(p.id)) return;const t=$('#pt');const F=MS.facts(p.id),L=MS.pending(p.id);const d=document.createElement('div');d.className='panel';
- d.innerHTML='<h3 style="margin-top:0">Project record</h3><p class="small">One value for every tool. A tool that disagrees waits here until you choose.</p><table class="ptable"><tbody>'+F.map(x=>'<tr><td>'+esc(x.label)+'</td><td><b>'+esc(MS.fmt(x.k,x.v))+'</b></td><td class="small">'+esc(x.src||'')+'</td></tr>').join('')+'</tbody></table>'+
+ d.innerHTML='<h3 style="margin-top:0">Project record</h3><p class="small">One value for every tool. A tool that disagrees waits here until you choose.</p><table class="ptable"><tbody>'+F.map(x=>{const np=String(x.v??'').trim()===''&&npub(p);return '<tr><td>'+esc(x.label)+'</td><td><b>'+(np?'Not public':esc(MS.fmt(x.k,x.v)))+'</b></td><td class="small">'+esc(np?'No public source gives it for a project built from '+srcTypeOf(p).toLowerCase()+'s':(x.src||''))+'</td></tr>';}).join('')+'</tbody></table>'+
   (L.length?'<div class="find" style="border-left:4px solid var(--watch);padding:8px 10px;margin-top:10px"><b>Settle conflicting values</b> – the tools disagree with the record'+L.map((x,i)=>'<div style="margin-top:8px">'+esc(MS.OWNL[x.k])+': record '+esc(MS.fmt(x.k,x.cur))+(x.curSrc?' ('+esc(x.curSrc)+')':'')+'; '+esc(x.src)+' says <b>'+esc(MS.fmt(x.k,x.v))+'</b><div class="row" style="gap:6px;margin-top:4px"><button class="sm" data-rs="'+i+'|1">Replace '+esc(MS.fmt(x.k,x.cur))+' with '+esc(MS.fmt(x.k,x.v))+'</button><button class="sm" data-rs="'+i+'|0">Keep '+esc(MS.fmt(x.k,x.cur))+'</button></div></div>').join('')+'</div>':'');
  t.prepend(d);d.querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>{const [i,u]=b.dataset.rs.split('|');const x=L[+i];MS.resolve(p.id,x.k,x.src,u==='1');if(u==='1'){p[x.k]=x.v;if(x.k==='programmed') log('Programmed cost replaced',p.name+': '+MS.fmt(x.k,x.cur)+' → '+MS.fmt(x.k,x.v)+' ('+x.src+')');}save();vOne();});}
 function recPend(p){return window.MS&&MS.has&&MS.has(p.id)?MS.pending(p.id):[];}
 function pOv(p,h){const t=$('#pt');const b=base(p),e=est(p),aw=N(p.award);const sp=spi(p);const FA=ffAct(p),FF=ffOf(p);const sl=p.baseline_finish&&FF?dd(p.baseline_finish,FF):null;const ir=irmaFor(p),q=quinnFor(p);
  const U=p.updates.slice().sort((a,b)=>a.date.localeCompare(b.date));
  t.innerHTML='<div class="grid g-kpi"><div class="tile hero"><div class="lab">Current estimate</div><div class="val">'+M(e)+'</div><div class="sub">'+(b?((e-b)>=0?'+':'')+M(e-b)+' ('+pct((e-b)/b,1)+') against '+M(b)+' '+baseLab(p)+(money(p).cmp?'':' – no newer estimate yet'):'No programmed or authorized amount')+'</div></div>'+
- '<div class="tile"><div class="lab">Physical complete</div><div class="val">'+(p.pct!==''?Math.round(N(p.pct))+'%':'–')+'</div><div class="sub">'+(sp?pct(sp.tp)+' of time elapsed':'')+'</div></div>'+
+ '<div class="tile"><div class="lab">Physical complete</div><div class="val"'+(p.pct===''&&npub(p)?' style="font-size:20px"':'')+'>'+(p.pct!==''?Math.round(N(p.pct))+'%':npub(p)?'Not public':'–')+'</div><div class="sub">'+(sp?pct(sp.tp)+' of time elapsed':'')+'</div></div>'+
  '<div class="tile"><div class="lab">'+(FA?'Completed':'Forecast completion')+'</div><div class="val" style="font-size:20px">'+(FF?(!FA&&FF===p.forecast_finish?ffd(p):fd(FF)):'–')+'</div><div class="sub">'+(sl!=null?(sl>0?dys(sl)+' late':Math.abs(sl)+' days early')+' to baseline':'')+(FA?'<br>'+esc(FA.src):'')+'</div></div>'+
  '<div class="tile"><div class="lab">Obligated / expended</div><div class="val" style="font-size:20px">'+(aw?pct(N(p.obligated)/aw)+' / '+pct(N(p.expended)/aw):'–')+'</div><div class="meter"><b style="width:'+(aw?Math.min(100,N(p.obligated)/aw*100):0)+'%;background:var(--seq250)"></b><b style="width:'+(aw?Math.min(100,N(p.expended)/aw*100):0)+'%"></b></div>'+(()=>{const sh=(p.awards||[]).filter(a=>!a.rejected&&a.shared&&a.kind==='construction');return (sh.length?'<div class="small">'+sh.map(a=>esc(a.piid)+': obligated '+M(N(a.obligated))).join('; ')+' – shared contract – not split by project</div>':'')+(p.expended_note&&!N(p.expended)?'<div class="small">Expended: '+esc(p.expended_note)+'</div>':'');})()+'</div>'+
  '<div class="tile"><div class="lab">RFIs and submittals</div><div class="val">'+(ir?ir.overdue:'–')+'</div><div class="sub">'+(ir?'past suspense of '+ir.open+' open (IRMA)':'Set the task order to link IRMA')+'</div></div>'+
@@ -3674,6 +3676,8 @@ const AUTHMONEY={'2802':'MILCON','RECON':'MILCON','IPUMC':'Minor construction','
 function moneyOf(p){const L=funds(p);if(!L.length) return AUTHMONEY[p.authority]?[AUTHMONEY[p.authority]]:[];return [...new Set(L.map(l=>moneyKind(acctKey(l,p))))];}
 // Where a project record comes from. Service budget books miss most minor construction and planning-stage posture work, so other public sources fill the gap over time.
 const SRCTYPES=['Budget book','Public announcement','Federal Register','Environmental document','Other public release','Internal record'];
+// A record built from public sources (budget books, announcements, notices): a value no public source gives reads "Not public", not a bare dash.
+function npub(p){const t=srcTypeOf(p);return !!t&&t!=='Internal record'&&!p.sample;}
 function srcTypeOf(p){return p.srctype||(p.radd?'Other public release':'')||(p.docsrc||(p.gates&&p.gates.design&&/\.pdf/i.test(String(p.gates.design.src||'')))?'Budget book':'');}
 const LEGACY={'P&D':'PD','FSRM':'OM','HN':'HN-OTH','Other':'OTH'};
 function acctKey(l,p){let k=l.src||'';if(LEGACY[k]) return LEGACY[k];if(k==='MILCON'){const s=String((p&&p.service)||'').toLowerCase();return s==='army'?'MCON-A':/navy|marine/.test(s)?'MCON-N':/air|space/.test(s)?'MCON-AF':'MCON-DW';}return k||'OTH';}

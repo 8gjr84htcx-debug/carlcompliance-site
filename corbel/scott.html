@@ -37,7 +37,7 @@
   // Stored data brought up to newer starting data carries that version in its own record: the label follows the data, not the day this browser was first seeded.
   try{var pa=JSON.parse(g.call(ls,'pf:'+cur()+':paula_project')||'null'),dv=pa&&pa.startingData;if(dv&&vNewer(dv,sv)){sv=dv;s.call(ls,'pf:'+cur()+':corbel_seeded',dv);}}catch(e){}
   var sm=sv.match(/^(\d{4})-(\d\d)-(\d\d)/),sv2=(sv.match(/-(ip\d+)$/)||[])[1],sd=sm?' Starting data of '+(+sm[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+sm[2]-1]+' '+sm[1]+(sv2?' ('+sv2+')':'')+'.':'';
-  d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – Indo-Pacific projects from every Service’s public FY2022 to FY2027 MILCON budget books, for practice; kept apart from your real projects. Built from Service budget books; minor construction and planning-stage posture projects are mostly not shown.'+sd:' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
+  d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – Indo-Pacific projects from every Service’s public FY2019 to FY2027 MILCON budget books (FY2022 on, plus older years for projects still open), for practice; kept apart from your real projects. Built from Service budget books; minor construction and planning-stage posture projects are mostly not shown.'+sd:' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
   document.body.insertBefore(d,document.body.firstChild);}
  document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a&&cur()&&!a.hasAttribute('data-no-pf')&&!window.__corbelNoPf){var n=a.getAttribute('download')||'';if(n&&n.indexOf('TEST_')!==0) a.setAttribute('download','TEST_'+n);}},true);
  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',band);else band();
@@ -338,7 +338,7 @@
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel157',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel158',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -527,7 +527,9 @@ function milestones(r,byId){var M={};if(!byId) return M;(r.links||[]).filter(fun
   var passed=!!(m&&m.actual)||(k==='award'&&+p.award>0),cal=false;
   // no date of its own: the budget-year calendar gives one, marked as from the calendar
   // the project's 1391 (PIPER's library) gives the planned date before the budget-year calendar does; a design date the 1391's percent designed already covers counts as done
-  var F=window.Corbel1391&&Corbel1391.fields(p.id),fk={'35':'d35','award':'award','bod':'complete'}[k],s13='';if(F&&fk&&F[fk]){var fd13=String(F[fk].v).slice(0,7);if(!d){d=fd13;s13=F[fk].src;if(F[fk].done) passed=true;}else if(d===fd13) s13=F[fk].src;}
+  // A 1391 date the design percent confirms is "from 1391"; any other is a planned date, labelled with the 1391 it comes from. A planned date already past counts as a past milestone.
+  var F=window.Corbel1391&&Corbel1391.fields(p.id),fk={'35':'d35','award':'award','bod':'complete'}[k],s13='';if(F&&fk&&F[fk]){var fd13=String(F[fk].v).slice(0,7),vr=F.ver?String(F.ver.v).replace(/ budget 1391.*$/,' 1391'):'1391',lb=F[fk].done?'from '+F[fk].src:'planned, '+vr+' – '+String(F[fk].src).replace(/^1391, /,'');
+   if(!d){d=fd13;s13=lb;if(F[fk].done||fd13<new Date().toLocaleDateString('en-CA').slice(0,7)) passed=true;}else if(d===fd13) s13=lb;}
   if(!d&&!passed&&window.CorbelDates){var c=CorbelDates.msDate(p,MSN[k]);if(c&&c.cal){d=c.d;passed=!!c.passed;cal=true;}}
   if(!d&&!passed) return;var x=M[k]=M[k]||{d:'',passed:true,cal:false};if(d&&(!x.d||d<x.d)){x.d=d;x.cal=cal;x.s13=s13;}x.passed=x.passed&&passed;});});return M;}
 // Host-nation and Freely Associated State agreements take the long-pole lead time (a setting; blank uses the longest in the library).
@@ -634,6 +636,7 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O)+(x.jadp?' · '+x.jadp:''),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate,locOwner:locOwner,leadFor:leadFor};})();
 </script>
+
 
 
 
