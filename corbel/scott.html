@@ -202,8 +202,14 @@
  function locTypeDefault(s){var t=String(s||'').toLowerCase();if(/tinian|saipan|rota|cnmi|northern mariana/.test(t)) return 'cnmi';if(/micronesia|\bfsm\b|yap|pohnpei|chuuk|kosrae|palau|marshall|kwajalein|\brmi\b|majuro/.test(t)) return 'fas';
   if(/guam|andersen|apra|blaz|wake|american samoa/.test(t)) return 'territory';if(/hawaii|oahu|pearl|schofield|kaneohe|kauai|alaska|california|washington|\b(usa|united states)\b/.test(t)) return 'state';return t.trim()?'hn':'';}
  function loc(s,AA){AA=AA||load('adam_portfolio')||{};var k=locKey(s),L=(AA.locs||{})[k]||{};return {key:k,name:String(s||'').trim(),type:L.type||locTypeDefault(s),typeSet:!!L.type,jadp:L.jadp||'',jadpDate:L.jadpDate||'',agent:L.agent||'',src:L.src||''};}
- function jadpText(L){var j=(JADPS.filter(function(x){return x[0]===(L&&L.jadp);})[0]||[0,'Not recorded'])[1];return 'JADP: '+j.toLowerCase()+(L&&L.jadpDate?' ('+fmy(L.jadpDate)+')':'');}
- window.CorbelDates={MST_DEF:MST_DEF,MSTN:MSTN,MSPH:MSPH,msTemplates:msTemplates,family:family,calMs:calMs,msDate:msDate,LTYPES:LTYPES,JADPS:JADPS,locKey:locKey,locTypeDefault:locTypeDefault,loc:loc,jadpText:jadpText,ORDER:ORDER,NAME:NAME,read:read,finish:finish,check:check,pick:pick,fd:fd,lt:lt,projFinish:projFinish,fyo:fyo,fmy:fmy,capability:capability,capacity:capacity,CAPM:CAPM,capMeta:capMeta,capSt:capSt,capStD:capStD,gapMo:gapMo,ruleText:ruleText,KIND:KIND,adamT:adamT};
+ // "Complete" with a date still ahead reads as expected, so a future date is never shown as done.
+ function jadpText(L){var j=(JADPS.filter(function(x){return x[0]===(L&&L.jadp);})[0]||[0,'Not recorded'])[1].toLowerCase(),d=L&&L.jadpDate?String(L.jadpDate).slice(0,7):'',fut=d&&d>new Date().toISOString().slice(0,7);
+  if(L&&L.jadp==='complete'&&fut) return 'JADP: complete expected '+fmy(d);return 'JADP: '+j+(d?' ('+fmy(d)+')':'');}
+ // A joint plan finishing after a project's award arrives too late to shape it.
+ function jadpLate(r,byId){var L=loc(r&&r.location);if(!L.jadpDate||!byId) return [];var d=String(L.jadpDate).slice(0,7),out=[];
+  (r.links||[]).filter(function(l){return l.role!=='supports';}).forEach(function(l){var p=byId(l.pid);if(!p) return;var m=(p.milestones||[]).filter(function(x){return x.name==='Contract award';})[0];var aw=m?String(m.actual||m.forecast||m.baseline||'').slice(0,7):'';if(!aw&&+p.award>0&&p.ntp) aw=String(p.ntp).slice(0,7);
+   if(aw&&d>aw) out.push({p:p,aw:aw,jd:d});});return out;}
+ window.CorbelDates={MST_DEF:MST_DEF,MSTN:MSTN,MSPH:MSPH,msTemplates:msTemplates,family:family,calMs:calMs,msDate:msDate,LTYPES:LTYPES,JADPS:JADPS,locKey:locKey,locTypeDefault:locTypeDefault,loc:loc,jadpText:jadpText,jadpLate:jadpLate,ORDER:ORDER,NAME:NAME,read:read,finish:finish,check:check,pick:pick,fd:fd,lt:lt,projFinish:projFinish,fyo:fyo,fmy:fmy,capability:capability,capacity:capacity,CAPM:CAPM,capMeta:capMeta,capSt:capSt,capStD:capStD,gapMo:gapMo,ruleText:ruleText,KIND:KIND,adamT:adamT};
 })();
 </script>
 <script id="corbel-id">/* Corbel identity: one Service name, one installation name and one project number form across every tool,
@@ -332,7 +338,7 @@
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel153',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel154',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -519,7 +525,10 @@ function owner(r,q,T,svc){var a=ans(r,q.id);if(a.owner&&String(a.owner).trim()) 
 function locOwner(r,q,svc){if(!window.CorbelDates) return '';var L=CorbelDates.loc(r&&r.location),lead=r.lead||svc||'',c=country(r);
  if(q.id==='B-J1') return L.agent||'';
  if(q.id!=='B-Y1'&&q.id!=='B-Y2') return '';
- switch(L.type){case 'fas':return (c?c+' ':'')+'national and state government, through the Lead Service';
+ // The environmental review is a U.S. process: outside the states and territories the Lead Service runs it, in consultation with the host government.
+ var host=L.type==='fas'?(/marshall|kwajalein|majuro|\brmi\b/i.test(String(r&&r.location||''))?'Marshall Islands national government and local atoll government':(c?c+' ':'')+'national and state government'):L.type==='cnmi'?'CNMI government':L.type==='hn'?(c?c+' ':'host nation ')+'government':'';
+ if(q.id==='B-Y2'&&host) return (lead?lead+' environmental office (Lead Service)':'Lead Service environmental office')+', in consultation with the '+host;
+ switch(L.type){case 'fas':return host+', through the Lead Service';
   case 'cnmi':return 'CNMI government, through the Lead Service';
   case 'hn':return (c?c+' ':'Host nation ')+'government, through the Lead Service';
   case 'territory':case 'state':return q.id==='B-Y1'?'Installation real estate office'+(lead?' ('+lead+')':''):(lead?lead+' environmental office (Lead Service)':'Lead Service environmental office');}return '';}
@@ -551,6 +560,7 @@ function statusRows(projects,opt){opt=opt||{};var all=opt.all||projects,ids={};(
   if(C.gap>0) hold.push('Construction '+C.gap+' mo after need'+(C.bind?' ('+C.bind.p.name+')':''));if(O.PI.d&&O.cons&&O.PI.d>O.cons) hold.push('Infrastructure waits on '+O.PI.why.join('; '));
   if(R.no.length) hold.push('No: '+R.no.map(function(q){return q.id;}).join(', '));if(V.no.length) hold.push(V.no.length+' not present at handover');
   (r.links||[]).filter(function(l){return l.role!=='supports';}).forEach(function(l){var p=byId(l.pid);if(p&&p.fund_short) hold.push('Funding shortfall '+p.fund_short+' ('+p.name+')');});
+  if(window.CorbelDates&&CorbelDates.jadpLate) CorbelDates.jadpLate(r,byId).forEach(function(x){hold.push('JADP ('+fdx(x.jd)+') finishes after award of '+x.p.name+' ('+fdx(x.aw)+')');});
   if(R.pastU.length) hold.push(R.pastU.length+' unanswered past their project milestone');if(R.open) hold.push(R.open+' readiness questions open');
   var L=window.CorbelDates?CorbelDates.loc(r.location):null;
   return {r:r,C:C,O:O,R:R,V:V,hold:hold,verified:O.verified,cons:O.cons,loc:L,jadp:L?CorbelDates.jadpText(L):''};});}
@@ -572,6 +582,8 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O)+(x.jadp?' · '+x.jadp:''),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate,locOwner:locOwner,leadFor:leadFor};})();
 </script>
+
+
 
 
 
