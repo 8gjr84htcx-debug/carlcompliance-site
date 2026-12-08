@@ -353,7 +353,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel160',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel161',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -484,6 +484,8 @@ window.Corbel1391=window.Corbel1391||(function(){
  const tag=s=>s?'(from '+s+')':'';
  const ym=v=>{v=String(v||'');return /^\d{4}-\d{2}/.test(v)?v.slice(0,7):'';};
  const kd=v=>'$'+Math.round(N(v)).toLocaleString('en-US')+'K';
+ // dates shown to people: "Jul 2026", "1 Jul 2026"
+ const mon=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/);return m?(m[3]&&m[3]!=='01'?+m[3]+' ':'')+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]+' '+m[1]:String(v||'');};
  function lineTxt(x){const q=N(x.qty)&&x.um!=='LS'?Number(N(x.qty)).toLocaleString('en-US')+' '+(x.um||''):(x.um||'');return String(x.item||'')+(q?' – '+q:'')+(has(x.cost_k)?', '+kd(x.cost_k):'');}
  function delivery(acq){acq=String(acq||'');return /troop/i.test(acq)?'Troop labor':/design[\s-]*bid[\s-]*build|\bdbb\b/i.test(acq)?'Design-bid-build':/design[\s-]*build|\bdb\b/i.test(acq)?'Design-build':'';}
  // The values other tools read, each {v, src}. Nothing is invented: a value the 1391 does not state is left out.
@@ -525,8 +527,8 @@ window.Corbel1391=window.Corbel1391||(function(){
  // Where the 1391 for a project is expected (budget-book page) when it has not been loaded yet.
  function expected(pid){try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);const f=pp&&(pp.funds||[]).map(l=>String(l.from||'')).filter(x=>/MILCON.*\.pdf/i.test(x)).sort().pop();return f||'';}catch(e){return '';}}
  // Short text for a whole field, used where a tool shows the 1391 value beside its own.
- function txt(k,v){if(!has(v)) return '';if(k==='prim'||k==='sup') return v.map(lineTxt).join('; ');if(k==='eq') return v.map(x=>[x.item,x.approp&&'appropriation '+x.approp,x.fy&&'FY'+x.fy,kd(x.cost_k)].filter(Boolean).join(', ')).join('; ');if(k==='cost') return '$'+(N(v)/1e6).toFixed(1)+'M';if(k==='pct') return v.pct+'%'+(v.asof?' as of '+v.asof:'');return String(v);}
- return {rec,loaded,fields,none,expected,src,tag,txt,lineTxt,delivery,primary};})();
+ function txt(k,v){if(!has(v)) return '';if(k==='prim'||k==='sup') return v.map(lineTxt).join('; ');if(k==='eq') return v.map(x=>[x.item,x.approp&&'appropriation '+x.approp,x.fy&&'FY'+x.fy,kd(x.cost_k)].filter(Boolean).join(', ')).join('; ');if(k==='cost') return '$'+(N(v)/1e6).toFixed(1)+'M';if(k==='pct') return v.pct+'%'+(v.asof?' as of '+mon(v.asof):'');return String(v);}
+ return {rec,loaded,fields,none,expected,src,tag,txt,lineTxt,delivery,primary,mon};})();
 
 /* CorbelReady – capability readiness, one rule for every tool (ADAM, the chat, and later HANK and the briefs).
    The question library is fixed and sourced (approved Dec 2026). Answers live on an ADAM requirement as r.ready = {sets, ans:{id:{st,by,owner,ev,at}}}.
@@ -590,7 +592,36 @@ function verify(r){var V=hankReady(r.id),Q=qs(r),n=0,miss=[],no=[],last='';Q.for
 // ---------- owners: each question's role resolved to one named organization, from the requirement's component, Lead Service and location ----------
 // ADAM's Data and settings keeps an editable table (adam_portfolio.owners[cluster][role]); a name typed on an answer wins over both.
 var ROLES=LIB.roles||{};
-function clusterOf(r){var t=String(r&&r.location||'').toLowerCase();if(r&&r.cluster) return r.cluster;if(/okinawa|japan|kadena|yokota|yokosuka|sasebo|iwakuni|atsugi|zama|misawa/.test(t)) return 'Japan';if(/philippin|luzon|palawan|basa|subic/.test(t)) return 'Philippines';if(/australia|darwin|tindal|stirling/.test(t)) return 'Australia';if(/korea|humphreys|osan|kunsan/.test(t)) return 'Korea';if(/tinian|saipan|cnmi|rota|micronesia|fsm|yap|palau|marshall|kwajalein|wake/.test(t)) return 'Micronesia';if(/guam|andersen|apra|blaz|marianas/.test(t)) return 'Guam';if(/hawaii|oahu|pearl|schofield|kaneohe|kauai/.test(t)) return 'Hawaii';return 'Other';}
+// Clusters: one editable table (Data and settings), used by every tool. Each row is a cluster name and the place words that put a location in it.
+// A location goes to the cluster whose word appears last in it (the most general place, e.g. the country), so "Joint Region Marianas - Tinian" is CNMI, not Guam.
+window.CorbelCluster=window.CorbelCluster||(function(){
+ var DEF=[['Guam','guam, andersen, apra, finegayan, blaz, polaris, barrigada, dixon, joint region marianas'],['CNMI','cnmi, northern mariana, tinian, saipan, rota'],['FSM','fsm, micronesia, yap, chuuk, truk, pohnpei, ponape, kosrae, kolonia, colonia, weno, palikir, woleai, ulithi'],
+  ['Palau','palau, malakal, babeldaob, koror, angaur, peleliu, airai'],['Marshall Islands','marshall, rmi, kwajalein, majuro, ebeye, roi-namur'],['Japan','japan, okinawa, kadena, yokota, yokosuka, sasebo, iwakuni, atsugi, zama, misawa, camp butler, camp foster, camp schwab, camp hansen, futenma'],
+  ['Korea','korea, humphreys, osan, kunsan, pohang, chinhae, yecheon, mujuk, camp walker, camp carroll'],['Philippines','philippin, luzon, palawan, basa, subic, edca, magsaysay, lumbia, mactan, balabac, cagayan, isabela'],['Australia','australia, darwin, tindal, stirling, robertson barracks'],
+  ['Hawaii','hawaii, kauai, oahu, pearl, hickam, schofield, kaneohe, barking sands, shafter, wheeler, helemano, pohakuloa'],['Other','']];
+ var KEY='corbel_clusters';
+ function table(){try{var t=JSON.parse(localStorage.getItem(KEY)||'null');if(t&&t.length) return t;}catch(e){}return DEF.map(function(r){return {name:r[0],match:r[1]};});}
+ function names(){return table().map(function(r){return r.name;});}
+ function save(t){try{localStorage.setItem(KEY,JSON.stringify(t));}catch(e){}}
+ function reset(){try{localStorage.removeItem(KEY);}catch(e){}}
+ function esc(w){return w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+ function of(text){var t=String(text||'').toLowerCase();if(!t.trim()) return '';var best=null,T=table();
+  T.forEach(function(r,i){String(r.match||'').split(',').map(function(w){return w.trim().toLowerCase();}).filter(Boolean).forEach(function(w){var re=new RegExp('\\b'+esc(w)+(w.length<=4?'\\b':''),'g'),m,last=-1;while((m=re.exec(t))) last=m.index+m[0].length;if(last>=0&&(!best||last>best.pos||(last===best.pos&&i<best.i))) best={pos:last,i:i,name:r.name};});});
+  if(best) return best.name;var o=T.find(function(r){return /^other$/i.test(r.name);});return o?o.name:'';}
+ // a cluster chosen by hand wins while it is still in the table; a name no longer in the table (an older default such as "Micronesia") falls back to the location
+ function pick(chosen,text){var N=names();return chosen&&N.indexOf(chosen)>=0?chosen:of(text);}
+ function editorHTML(){var T=table();var e=function(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+  return '<div class="panel" id="cluEd"><h3 style="margin-top:0">Clusters</h3><p class="small">One table for every tool: ADAM, PAULA, the briefs, VERA, the data call and the chat. A location joins the cluster whose place word appears last in it (usually its country). Rename or merge clusters to match JPMO’s; a cluster chosen by hand on a project or requirement wins.</p><table class="tbl" style="width:100%"><thead><tr><th style="width:22%">Cluster</th><th>Locations or countries in it (comma-separated words)</th><th></th></tr></thead><tbody>'+
+   T.map(function(r,i){return '<tr><td><input data-clun="'+i+'" value="'+e(r.name)+'"></td><td><input data-clum="'+i+'" value="'+e(r.match)+'"></td><td><button class="sm" data-clux="'+i+'">Remove</button></td></tr>';}).join('')+
+   '</tbody></table><div class="row"><button class="sm" id="cluAdd">Add a cluster</button><button class="sm" id="cluDef">Restore the defaults</button></div></div>';}
+ function bind(root,done){root=root||document;var T=table();var go=function(){save(T);if(done) done();};
+  root.querySelectorAll('[data-clun]').forEach(function(el){el.onchange=function(){T[+el.dataset.clun].name=el.value.trim()||T[+el.dataset.clun].name;go();};});
+  root.querySelectorAll('[data-clum]').forEach(function(el){el.onchange=function(){T[+el.dataset.clum].match=el.value;go();};});
+  root.querySelectorAll('[data-clux]').forEach(function(el){el.onclick=function(){T.splice(+el.dataset.clux,1);go();};});
+  var a=root.querySelector('#cluAdd');if(a) a.onclick=function(){T.push({name:'New cluster',match:''});go();};
+  var d=root.querySelector('#cluDef');if(d) d.onclick=function(){reset();if(done) done();};}
+ return {table:table,names:names,save:save,reset:reset,of:of,pick:pick,editorHTML:editorHTML,bind:bind,DEF:DEF};})();
+function clusterOf(r){return CorbelCluster.pick(r&&r.cluster,r&&r.location);}
 function inst(r){return String(r&&r.location||'').split(',')[0].trim()||'the installation';}
 // The US organization that answers for the site: a named installation command where the US runs the base; on a partner or host-nation site, the component's US side, for that place.
 var HOSTORG=[[/andersen/,'36th Wing, Andersen AFB'],[/camp blaz|finegayan/,'Marine Corps Base Camp Blaz'],[/naval base guam|apra|polaris/,'Naval Base Guam'],[/guam|marianas/,'Joint Region Marianas'],[/kwajalein/,'US Army Garrison Kwajalein Atoll'],[/wake/,'611th Air Support Group (Wake Island)'],[/yokosuka/,'Commander, Fleet Activities Yokosuka'],[/osan/,'51st Fighter Wing, Osan AB'],[/kadena/,'18th Wing, Kadena AB'],[/yokota/,'374th Airlift Wing, Yokota AB'],[/misawa/,'35th Fighter Wing, Misawa AB'],[/iwakuni/,'MCAS Iwakuni'],[/sasebo/,'Commander, Fleet Activities Sasebo'],[/humphreys/,'US Army Garrison Humphreys'],[/kunsan/,'8th Fighter Wing, Kunsan AB'],[/kaneohe|mcb hawaii/,'Marine Corps Base Hawaii'],[/pearl|hickam/,'Joint Base Pearl Harbor-Hickam'],[/schofield/,'US Army Garrison Hawaii']];
@@ -605,7 +636,7 @@ function ownerDefault(r,role,svc){var lead=r.lead||svc||'',comp=r.component&&r.c
   case 'env':return compN+' environmental office';case 'auth':return hostOrg(r,compN)+' – safety and accreditation';case 'afops':return hostOrg(r,compN)+' – airfield operations';
   case 'fuel':return compN+' fuels, with the defense fuel supplier';case 'fire':return hostOrg(r,compN)+' – fire emergency services';case 'ammo':return compN+' explosives safety office';}return ROLES[role]||role;}
 function ownerTable(){try{var a=JSON.parse(localStorage.getItem('adam_portfolio')||'null');return (a&&a.owners)||{};}catch(e){return {};}}
-function owner(r,q,T,svc){var a=ans(r,q.id);if(a.owner&&String(a.owner).trim()) return String(a.owner).trim();T=T||ownerTable();var x=(T[clusterOf(r)]||{})[q.role];if(x&&String(x).trim()) return String(x).trim();var lo=locOwner(r,q,svc);return lo||ownerDefault(r,q.role,svc);}
+function owner(r,q,T,svc){var a=ans(r,q.id);if(a.owner&&String(a.owner).trim()) return String(a.owner).trim();T=T||ownerTable();var cl=clusterOf(r);var x=(T[cl]||(['CNMI','FSM','Palau','Marshall Islands'].indexOf(cl)>=0?T.Micronesia:null)||{})[q.role];if(x&&String(x).trim()) return String(x).trim();var lo=locOwner(r,q,svc);return lo||ownerDefault(r,q.role,svc);}
 // The location record decides three owners: the JADP question goes to its construction agent, and the land and environmental questions follow the location type.
 function locOwner(r,q,svc){if(!window.CorbelDates) return '';var L=CorbelDates.loc(r&&r.location),lead=r.lead||svc||'',c=country(r);
  if(q.id==='B-J1') return L.agent||'';
@@ -838,14 +869,10 @@ const N=v=>{const x=Number(String(v??'').replace(/[$,]/g,''));return isFinite(x)
 const M=n=>{const a=Math.abs(n);return (n<0?'-':'')+(a>=1e9?'$'+(a/1e9).toFixed(2)+'B':a>=1e6?'$'+(a/1e6).toFixed(a>=1e8?0:1)+'M':a>=1e3?'$'+Math.round(a/1e3)+'K':'$'+Math.round(a));};
 function locate(inst){const t=String(inst||'').toLowerCase();const k=Object.keys(INST).sort((a,b)=>b.length-a.length).find(k=>t.includes(k));return k?{k,g:INST[k]}:null;}
 const POSTURE_PROGRAMS=['Marine Corps relocation to Guam','Guam Defense System','Tinian and CNMI','EDCA (Philippines)','Australia force posture','Compact states (FSM, Palau, Marshall Islands)','Other posture program'];
-const CLUSTERS=['Guam','Micronesia','Japan','Philippines','Australia','Korea','Hawaii','Other'];
+let CLUSTERS=CorbelCluster.names();
 const LEAD_SVC=['Army','Navy','Air Force','Marine Corps','Space Force','Defense agency'];
-function clusterDefault(loc){const t=String(loc||'').toLowerCase();if(!t.trim()) return '';
- if(/okinawa|japan|kadena|yokota|yokosuka|sasebo|iwakuni|atsugi|zama|misawa|camp butler|camp foster/.test(t)) return 'Japan';if(/philippin|luzon|palawan|basa|subic|edca/.test(t)) return 'Philippines';
- if(/australia|darwin|tindal|stirling/.test(t)) return 'Australia';if(/korea|humphreys|osan|kunsan|pohang|chinhae/.test(t)) return 'Korea';
- if(/tinian|saipan|cnmi|northern mariana|micronesia|\bfsm\b|yap|pohnpei|chuuk|kosrae|palau|marshall|kwajalein|wake/.test(t)) return 'Micronesia';
- if(/guam|andersen|apra|finegayan|blaz|polaris|marianas/.test(t)) return 'Guam';if(/hawaii|kauai|oahu|pearl|schofield|kaneohe/.test(t)) return 'Hawaii';return 'Other';}
-const CLU=r=>r.cluster||clusterDefault(r.location);
+function clusterDefault(loc){return CorbelCluster.of(loc);}
+const CLU=r=>CorbelCluster.pick(r.cluster,r.location);
 let FCLU='';document.addEventListener('change',e=>{if(e.target&&e.target.id==='fCluA'){FCLU=e.target.value;vAln();}});
 const COMPONENTS=['PACFLT','PACAF','USARPAC','MARFORPAC','SOCPAC','Other'];
 const CONSQ=[['severe','Severe – the mission cannot be performed'],['major','Major – the mission is degraded'],['moderate','Moderate – a workaround at a cost'],['minor','Minor – little effect']];
@@ -1164,7 +1191,7 @@ function locTableHTML(){const D=window.CorbelDates;if(!D) return '';const ks=[..
 function bindLocs(){document.querySelectorAll('[data-loc]').forEach(el=>el.onchange=()=>{const i=el.dataset.loc.lastIndexOf('|'),k=el.dataset.loc.slice(0,i),f=el.dataset.loc.slice(i+1);A.locs=A.locs||{};const L=A.locs[k]=A.locs[k]||{};const v=el.value.trim();if(v) L[f]=v;else delete L[f];if(!Object.keys(L).length) delete A.locs[k];log('Location set',k+' – '+f+': '+(v||'cleared'));try{localStorage.setItem('adam_portfolio',JSON.stringify(A));}catch(e){}save();vData();});
  const lp=$('#tLP');if(lp) lp.onchange=e=>{const v=e.target.value.trim();if(v==='') delete A.t.longPole;else A.t.longPole=Math.max(0,N(v));log('Long-pole lead time set',v||'library');try{localStorage.setItem('adam_portfolio',JSON.stringify(A));}catch(e){}save();};}
 // ---------- data and settings ----------
-function vData(){const v=$('#view');v.innerHTML='<div class="panel"><h2>Data and settings</h2><div class="form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">'+
+function vData(){const v=$('#view');setTimeout(()=>CorbelCluster.bind(v.querySelector('#cluEd'),()=>{CLUSTERS=CorbelCluster.names();vData();}),0);v.innerHTML=CorbelCluster.editorHTML()+'<div class="panel"><h2>Data and settings</h2><div class="form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">'+
  '<div><label class="f">Months to build, when a project has no completion date (assumption)</label><input type="number" min="6" max="96" id="tB" value="'+N(A.t.build)+'"></div>'+
  '<div><label class="f">At risk when on time with less than this many months to spare</label><input type="number" min="0" max="36" id="tR" value="'+(A.t.margin!=null&&A.t.margin!==''?N(A.t.margin):3)+'"></div>'+
  '<div><label class="f">Your name (on reports)</label><input id="me" value="'+esc(A.me)+'"></div>'+
@@ -1744,7 +1771,7 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
  var vf={};((ve&&ve.assessments)||[]).forEach(function(a){(a.findings||[]).forEach(function(f){if(['closed','notacc'].indexOf(f.status||'open')>=0) return;var r=(f.ev||[]).length?(f.rating||'unk'):'unk';var x=vf[f.pid]=vf[f.pid]||{problems:0,concerns:0,items:[]};if(r==='problem') x.problems++;if(r==='concern') x.concerns++;if(f.title||f.text) x.items.push(String(f.title||f.text).slice(0,120));});});
  var projs=P.map(function(p){var F=window.CorbelDates&&CorbelDates.projFinish(p);var g=p.gates||{};var gOpen=Object.keys(GATE).filter(function(k){var x=g[k];return !x||!x.st||['done','na'].indexOf(x.st)<0;});
   var o={name:p.name,installation:p.installation||'',service:p.service||'',fy:p.fy?'FY'+p.fy:'',phase:PHASE[N(p.phase)]||'',delivery:p.delivery||'',authority:p.authority||'',
-   programmed:M(p.programmed),authorized:M(p.authorized),current_estimate:M(p.ecc||p.cwe),award:M(p.award),obligated:M(p.obligated),expended:M(p.expended)||(p.expended_note||''),shared_contracts:(p.awards||[]).filter(function(a){return !a.rejected&&a.shared&&a.kind==='construction';}).map(function(a){return a.piid+': award '+M(a.award_amt||a.value)+', current '+M(a.current||a.value)+', obligated '+M(a.obligated)+' – shared contract, not split by project; count once in any total';}),
+   programmed:M(p.programmed),authorized:M(p.authorized),current_estimate:M(p.ecc||p.cwe),award:M(p.award),cluster:(window.CorbelCluster?CorbelCluster.pick((p.posture||{}).cluster,String((p.installation||'')+', '+(p.country||''))):''),obligated:M(p.obligated),expended:M(p.expended)||(p.expended_note||''),shared_contracts:(p.awards||[]).filter(function(a){return !a.rejected&&a.shared&&a.kind==='construction';}).map(function(a){return a.piid+': award '+M(a.award_amt||a.value)+', current '+M(a.current||a.value)+', obligated '+M(a.obligated)+' – shared contract, not split by project; count once in any total';}),
    need_date:fm(p.need_date),completion:F?fd(F.date)+' ('+(F.kind==='actual'?'actual':F.est?'estimate':F.kind==='projected'?'projected; this date already includes the knock-on delay below':F.src||F.kind)+')':'none on record',
    infrastructure_available:p.seq&&N(p.seq.infra_mo)>0?p.seq.infra_mo+' months after construction completes, waiting on '+(p.seq.infra_why||'utilities'):'when construction completes',
    knock_on_delay:p.seq&&p.seq.slip>0?Math.round(p.seq.slip/30.4)+' months, already counted in the completion date; chain: '+p.seq.chain:'',
@@ -1756,7 +1783,7 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
    assessment:vf[p.id]?vf[p.id].problems+' problems, '+vf[p.id].concerns+' concerns'+(vf[p.id].items.length?': '+vf[p.id].items.slice(0,3).join('; '):''):''};
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});
  var reqs=(ad.reqs||[]).map(function(r){var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var O=window.CorbelReady?CorbelReady.overall(r,C,byId,now):null;
-  var o={requirement:r.name,location:r.location||'',need_date:fm(r.need),priority:r.tier||'',command_rank:r.rank||'',if_late:r.consequence||'',lead_service:r.lead||'',effect:r.effect||'',
+  var o={requirement:r.name,location:r.location||'',cluster:window.CorbelReady?CorbelReady.clusterOf(r):'',need_date:fm(r.need),priority:r.tier||'',command_rank:r.rank||'',if_late:r.consequence||'',lead_service:r.lead||'',effect:r.effect||'',
    projects:(r.links||[]).map(function(l){var q=byId(l.pid);return (q?q.name:'unnamed project')+' ('+(l.role==='supports'?'supports':'required')+')';}),
    construction_complete:C.cap?fd(C.cap)+(C.est?' (estimate)':''):'unknown',binding_project:C.bind?C.bind.p.name:'',
    construction_vs_need:C.gap==null?'':C.gap>0?C.gap+' months late':C.gap<0?(-C.gap)+' months early':'on the need date'};
