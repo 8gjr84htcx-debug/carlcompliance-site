@@ -201,7 +201,7 @@
  function locKey(s){return String(s||'').trim().toLowerCase().replace(/\s+/g,' ');}
  function locTypeDefault(s){var t=String(s||'').toLowerCase();if(/tinian|saipan|rota|cnmi|northern mariana/.test(t)) return 'cnmi';if(/micronesia|\bfsm\b|yap|pohnpei|chuuk|kosrae|palau|marshall|kwajalein|\brmi\b|majuro/.test(t)) return 'fas';
   if(/guam|andersen|apra|blaz|wake|american samoa/.test(t)) return 'territory';if(/hawaii|oahu|pearl|schofield|kaneohe|kauai|alaska|california|washington|\b(usa|united states)\b/.test(t)) return 'state';return t.trim()?'hn':'';}
- function loc(s,AA){AA=AA||load('adam_portfolio')||{};var k=locKey(s),L=(AA.locs||{})[k]||{};return {key:k,name:String(s||'').trim(),type:L.type||locTypeDefault(s),typeSet:!!L.type,jadp:L.jadp||'',jadpDate:L.jadpDate||'',agent:L.agent||'',src:L.src||''};}
+ function loc(s,AA){AA=AA||load('adam_portfolio')||{};var k=locKey(s),L=(AA.locs||{})[k]||{};return {key:k,name:String(L.name||s||'').trim(),type:L.type||locTypeDefault(s),typeSet:!!L.type,jadp:L.jadp||'',jadpDate:L.jadpDate||'',agent:L.agent||'',src:L.src||'',note:L.note||''};}
  // "Complete" with a date still ahead reads as expected, so a future date is never shown as done.
  function jadpText(L){var j=(JADPS.filter(function(x){return x[0]===(L&&L.jadp);})[0]||[0,'Not recorded'])[1].toLowerCase(),d=L&&L.jadpDate?String(L.jadpDate).slice(0,7):'',fut=d&&d>new Date().toISOString().slice(0,7);
   if(L&&L.jadp==='complete'&&fut) return 'JADP: complete expected '+fmy(d);return 'JADP: '+j+(d?' ('+fmy(d)+')':'');}
@@ -353,7 +353,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel161',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel162',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1593,7 +1593,7 @@ function libPanel(){const L=P.lib;if(!L||!L.file) return '';const pg=k=>(L.pg||{
   row('9','Primary facilities'+(F.prim?' ('+kd(F.prim)+')':''),ln(P.prim),'b9')+row('9','Supporting facilities'+(F.sup?' ('+kd(F.sup)+')':''),ln(P.sup),'b9')+
   row('9','Subtotal, contingency, total contract cost',F.contract?kd(F.contract)+'; contingency '+F.contPct+'% '+kd(F.cont)+'; total contract cost '+kd(F.contract+F.cont):'','b9')+row('9','SIOH and total request',F.sioh?'SIOH '+F.siohPct+'% '+kd(F.sioh)+'; total request '+kd(F.printed||F.total)+'; rounded '+kd(L.rounded_k):'','b9')+
   row('9','Equipment from other appropriations (non-add)',L.eq_nonadd_k?kd(L.eq_nonadd_k):'','b9','None – block 9 has no non-add equipment line')+
-  row('10','Description of proposed construction',n.desc,'n10')+row('10','Air conditioning',L.ac,'n10','No air conditioning line on this 1391')+row('11','Requirement, adequate, substandard',N(n.req)?N(n.req).toLocaleString('en-US')+' '+n.um+'; adequate '+(n.adqt||0)+'; substandard '+(n.substd||0):'','n11')+
+  row('10','Description of proposed construction',n.desc,'n10')+row('10','Air conditioning',L.ac,'n10','No air conditioning line on this 1391')+row('11','Requirement, adequate, substandard',N(n.req)?N(n.req).toLocaleString('en-US')+' '+n.um+'; adequate '+(n.adqt||0)+'; substandard '+(n.substd||0):'','n11',(L.why||{}).req)+
   row('11','Project',n.project,'n11',(L.why||{}).project||'This 1391 has no separate PROJECT line in block 11')+row('11','Requirement',n.requirement,'n11')+row('11','Current situation',n.current,'n11b')+row('11','Impact if not provided',n.impact,'n11b')+row('11','Additional',n.additional,'n11b',(L.why||{}).additional)+row('11','Joint use certification',n.joint,'n11b')+
   row('12a','Type of design',s.acq,'b12',(L.why||{}).acq||'Type of design is not stated on this 1391')+row('12a','Design start',mo(s.ds),'b12')+row('12a','Parametric cost estimate used',L.parametric,'b12',(L.why||{}).parametric)+row('12a','Percent designed',s.pct!==''?s.pct+'%'+(s.asof?' as of '+(window.Corbel1391?Corbel1391.mon(s.asof):s.asof):''):'','b12')+row('12a','35% designed',mo(s.d35),'b12',(L.why||{}).d35)+row('12a','Design complete',mo(s.dc),'b12')+
   row('12a','Energy study',s.energy,'b12',(L.why||{}).energy||'Not a line on this edition of the form')+row('12a','Standard or definitive design',s.std,'b12')+row('12a','Design cost ($000)',s.dcost?N(s.dcost).toLocaleString('en-US'):'','b12')+row('12a','Construction contract award',mo(s.award),'b12',(L.why||{}).award)+row('12a','Construction start',mo(s.start),'b12')+row('12a','Construction completion',mo(s.complete),'b12')+
