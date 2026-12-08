@@ -85,8 +85,8 @@
   if(r.subst) return {date:r.subst.date,kind:'actual',src:'Substantial completion, from HANK'};
   if(r.pis) return {date:r.pis.date,kind:'actual',src:'Placed in service, from '+(r.pis.src.indexOf('HANK')===0?'HANK':'PAULA')};
   if(p.seq&&p.seq.slip>0&&ISO.test(p.seq.finish||'')) return {date:p.seq.finish,kind:'projected',src:'PAULA projected completion'};
-  if(ISO.test(p.forecast_finish||'')) return {date:p.forecast_finish,kind:'forecast',src:'PAULA forecast',yr:p.forecast_prec==='year'};
-  if(ISO.test(p.baseline_finish||'')) return {date:p.baseline_finish,kind:'baseline',src:'PAULA baseline'};
+  if(ISO.test(p.forecast_finish||'')) return {date:p.forecast_finish,kind:'forecast',src:'PAULA forecast',yr:p.forecast_prec==='year',mo:p.forecast_prec==='month'};
+  if(ISO.test(p.baseline_finish||'')) return {date:p.baseline_finish,kind:'baseline',src:'PAULA baseline',mo:p.baseline_prec==='month'};
   return null;}
  // Dates that cannot all be true.
  function check(p,H){H=H||hank();var R=read(p,H),v=R.v,out=[],t=today(),ph=+p.phase||0;
@@ -130,9 +130,9 @@
   var sq=live&&live.slip>0&&ISO.test(live.pf||'')?{finish:live.pf,slip:live.slip}:(p.seq&&p.seq.slip>0&&ISO.test(p.seq.finish||'')?p.seq:null);
   if(sq&&ok(sq.finish,'The projection')) return {date:String(sq.finish).slice(0,10),kind:'projected',src:'Projected completion, '+Math.round(sq.slip/30.4)+' months past its forecast'+(p.seq&&p.seq.chain?': '+p.seq.chain:''),est:false};
   var m=bod(p);
-  if(ISO.test(p.forecast_finish||'')&&ok(p.forecast_finish,'The forecast completion')) return {date:p.forecast_finish.slice(0,10),kind:'forecast',src:p.forecast_prec==='year'?'Forecast completion, year only (counted as 31 Dec)':'Forecast completion',est:false,yr:p.forecast_prec==='year'};
+  if(ISO.test(p.forecast_finish||'')&&ok(p.forecast_finish,'The forecast completion')) return {date:p.forecast_finish.slice(0,10),kind:'forecast',src:p.forecast_prec==='year'?'Forecast completion, year only (counted as 31 Dec)':p.forecast_prec==='month'?'Forecast completion, month only (1391)':'Forecast completion',est:false,yr:p.forecast_prec==='year',mo:p.forecast_prec==='month'};
   if(m&&ISO.test(m.forecast||'')&&ok(m.forecast,'The forecast beneficial occupancy')) return {date:m.forecast.slice(0,10),kind:'forecast',src:'Forecast beneficial occupancy',est:false};
-  if(ISO.test(p.baseline_finish||'')&&ok(p.baseline_finish,'The baseline completion')) return {date:p.baseline_finish.slice(0,10),kind:'baseline',src:'Baseline completion',est:false};
+  if(ISO.test(p.baseline_finish||'')&&ok(p.baseline_finish,'The baseline completion')) return {date:p.baseline_finish.slice(0,10),kind:'baseline',src:p.baseline_prec==='month'?'Baseline completion, month only (1391)':'Baseline completion',est:false,mo:p.baseline_prec==='month'};
   if(m&&ISO.test(m.baseline||'')&&ok(m.baseline,'The baseline beneficial occupancy')) return {date:m.baseline.slice(0,10),kind:'baseline',src:'Baseline beneficial occupancy',est:false};
   var fy=+p.fy;if(fy>2000){var T=adamT(),now=today().slice(0,7),late=!(+p.award>0)&&(fy+'-09')<now,st=late?now:fy+'-09';
    return {date:ymAdd(st,T.build)+'-01',kind:'estimate',src:late?'Estimate: FY'+fy+' has passed with no award recorded, so award is assumed now, plus '+T.build+' months to build (assumption)':'Estimate: awarded by the end of FY'+fy+' plus '+T.build+' months to build (assumption)',est:true};}
@@ -353,7 +353,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel165',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel166',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -1471,7 +1471,7 @@ function projFacts(p,h){const L=[].concat(execFacts(p)).concat(dIss(p).map(x=>'D
  L.push('HEALTH: '+LV(h).n+(h.override?' (override: '+p.override.reason+')':''));h.parts.forEach(z=>L.push('  '+z.dim+': '+(z.l<0?'not assessed':LEVEL[z.l].n)+' – '+z.r));
  L.push('PROGRAMMING STATUS: '+(PROGN(progOf(p))==='Not set'?'not set':PROGN(progOf(p)))+(isAuth(p)?'':' (NOT authorized: never call this project or its amount authorized)'));
  L.push('MONEY: '+baseLab(p)+' '+M(b)+', current total estimate on the same basis '+M(e)+', award '+M(N(p.award))+', obligated '+M(N(p.obligated))+', expended '+M(N(p.expended)));
- L.push('SCHEDULE: NTP '+(p.ntp||'–')+', baseline finish '+(p.baseline_finish||'–')+', '+(ffAct(p)?'actual completion '+ffAct(p).date+' ('+ffAct(p).src+')':'forecast finish '+(p.forecast_finish||'–'))+', '+(p.pct!==''?Math.round(N(p.pct))+'% complete':'percent complete not reported'));
+ L.push('SCHEDULE: NTP '+(p.ntp||'–')+', baseline finish '+(p.baseline_finish?bfd(p):'–')+', '+(ffAct(p)?'actual completion '+ffAct(p).date+' ('+ffAct(p).src+')':'forecast finish '+(p.forecast_finish?ffd(p):'–'))+', '+(p.pct!==''?Math.round(N(p.pct))+'% complete':'percent complete not reported'));
  if(u) L.push('LATEST UPDATE '+u.date+': done: '+(u.done||'')+' | next: '+(u.next||'')+' | concerns: '+(u.concerns||'none'));
  openRisks(p).forEach(r=>L.push('OPEN RISK (score '+N(r.l)*N(r.i)+'): '+r.text+(r.response?'; response: '+r.response:'')));
  p.milestones.filter(m=>!m.actual).forEach(m=>L.push('MILESTONE: '+m.name+' baseline '+(m.baseline||'–')+' forecast '+(m.forecast||'–')));
@@ -1681,7 +1681,7 @@ function baseFin(p){const m=bodMs(p);return p.baseline_finish||(m&&m.baseline)||
 function foreD(p){const c=(typeof cpmC==='function'?cpmC():{})[p.id];return window.CorbelDates?CorbelDates.projFinish(p,c):null;}
 function foreFin(p){const D=foreD(p);return D?D.date:'';}
 // A date that came from an assumption is never shown as a plain date: "est." and a footnote mark, with the rule in the footnote (estNote).
-function fdF(D){if(!D||!D.date) return '–';return D.est?'est. '+fd(D.date)+'*':fd(D.date);}
+function fdF(D){if(!D||!D.date) return '–';const x=D.mo?fdp(D.date,'month'):fd(D.date);return D.est?'est. '+x+'*':x;}
 function estNote(){return '* est. – an assumed date, not a plan or forecast. '+(window.CorbelDates?CorbelDates.ruleText():'');}
 const stIx=gap=>({ok:0,risk:1,late:2})[CorbelDates.capSt(gap)];const riskMo=()=>CorbelDates.adamT().risk;const marginMo=()=>CorbelDates.adamT().margin;
 const moN=s=>{const[a,b]=String(s).slice(0,7).split('-').map(Number);return a*12+b-1;};
@@ -1738,7 +1738,7 @@ function onTimeCard(L){const ms=months(6);const unf=!F.svc&&!F.clu&&!F.ctry&&!F.
  const D=ms.flatMap(m=>msDue(L,m));const SR={};slipRows(L).forEach(r=>SR[r.p.id]=r);
  const eff=x=>{const r=SR[x.p.id];if(!r||!r.n) return 'No need date';return r.spare<0?'Project now '+(-r.spare)+' mo late to need':'Project still '+r.spare+' mo spare';};
  const miss=D.filter(x=>x.st==='open'||x.st==='late').sort((a,b)=>(a.st==='open'?0:1)-(b.st==='open'?0:1)||b.days-a.days);const unc=D.filter(x=>x.st==='unconf').sort((a,b)=>b.days-a.days);const met=D.filter(x=>x.st==='met').sort((a,b)=>String(b.m.actual).localeCompare(String(a.m.actual)));
- const li=(x,c)=>'<div class="it clk" data-open="'+x.p.id+'" style="padding:6px 0;border-top:0.5px solid #e1e0d9"><b>'+esc(x.m.name||'Milestone')+'</b> – '+esc(x.p.name)+'<div class="small">'+(x.st==='met'?'Done '+fd(x.m.actual)+' against '+fd(x.m.baseline):x.st==='late'?'Finished '+fd(x.m.actual)+', '+x.days+' days after '+fd(x.m.baseline):x.st==='unconf'?'Due '+fd(x.m.baseline)+' – no actual or new forecast recorded':'Due '+fd(x.m.baseline)+', open '+x.days+' days'+(x.m.forecast?' · forecast '+fd(x.m.forecast):'')+' · '+esc(eff(x)))+'</div></div>';
+ const li=(x,c)=>'<div class="it clk" data-open="'+x.p.id+'" style="padding:6px 0;border-top:0.5px solid #e1e0d9"><b>'+esc(x.m.name||'Milestone')+'</b> – '+esc(x.p.name)+'<div class="small">'+(x.st==='met'?'Done '+fd(x.m.actual)+' against '+fdp(x.m.baseline,x.m.bprec):x.st==='late'?'Finished '+fd(x.m.actual)+', '+x.days+' days after '+fd(x.m.baseline):x.st==='unconf'?'Due '+fdp(x.m.baseline,x.m.bprec)+' – no actual or new forecast recorded':'Due '+fdp(x.m.baseline,x.m.bprec)+', open '+x.days+' days'+(x.m.forecast?' · forecast '+fdp(x.m.forecast,x.m.fprec):'')+' · '+esc(eff(x)))+'</div></div>';
  return '<div class="card2" style="margin-top:14px"><h3>Milestones due: met and missed</h3><p class="cap">Milestones due in each month against their locked baseline. A miss counts only when it finished late or has a later forecast; one with no update is “not confirmed” until someone checks it. Open misses come first and say whether the need date is at risk. Past months use the month-end snapshot when there is one.</p>'+
  '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:8px"><div class="tile"><div class="lab">Met</div><div class="val" style="color:#0a7d0a">'+(tot[1]-tot[4]?tot[0]+' of '+(tot[1]-tot[4]):'–')+'</div><div class="sub">confirmed, last six months</div></div><div class="tile"><div class="lab">Finished late</div><div class="val">'+tot[2]+'</div></div><div class="tile"><div class="lab">Open, forecast later</div><div class="val" style="color:'+(tot[3]?'#9b2c2c':'inherit')+'">'+tot[3]+'</div></div><div class="tile"><div class="lab">Not confirmed</div><div class="val">'+tot[4]+'</div><div class="sub">past due, no update – check status</div></div></div>'+
  '<div class="leg">'+C.map(c=>'<span><i style="background:'+c[0]+'"></i>'+c[1]+'</span>').join('')+'</div>'+
@@ -2054,7 +2054,7 @@ function spendList(L){const A=L.filter(p=>N(p.award)).sort((a,b)=>N(b.award)-N(a
 // Projects whose dates passed with nobody recording what happened: not a finding, a question for a named person.
 function updList(H){const U=H.filter(x=>x.h.needUpd&&x.h.overall===0).sort((a,b)=>value(b.p)-value(a.p));if(!U.length) return '';
  return '<details style="margin-top:8px"><summary><b>Needs an update ('+U.length+')</b> <span class="small">dates passed with no actual recorded – shown as unverified, not critical</span></summary>'+U.slice(0,12).map(x=>'<div class="small" data-open="'+x.p.id+'" style="cursor:pointer;margin:4px 0"><b>'+esc(x.p.name)+'</b> – '+esc((x.h.parts.find(z=>z.upd)||{}).r||'')+'</div>').join('')+(U.length>12?'<div class="small">'+(U.length-12)+' more</div>':'')+'</details>';}
-function funnel(L){const fl=(p,st)=>fundSum(p,l=>!isHN(l)&&SI(l.stage)>=SI(st));const SA=sharedAw(L);const au=L.reduce((s,p)=>s+Math.max(N(p.authorized),fl(p,'authorized')),0),ap=L.reduce((s,p)=>s+fl(p,'appropriated'),0),aw=L.reduce((s,p)=>s+N(p.award),0)+SA.award;
+function funnel(L){const fl=(p,st)=>fundSum(p,l=>!isHN(l)&&SI(l.stage)>=SI(st));const SA=sharedAw(L);const au=L.reduce((s,p)=>s+Math.max(p.auth_excl?0:N(p.authorized),fl(p,'authorized')),0),ap=L.reduce((s,p)=>s+fl(p,'appropriated'),0),aw=L.reduce((s,p)=>s+N(p.award),0)+SA.award;
  const k=[['Programmed (1391)',L.reduce((s,p)=>s+N(p.programmed),0)],['Authorized',au],['Appropriated',ap],['Awarded',aw],['Obligated',L.reduce((s,p)=>s+oblOf(p).o,0)+SA.obligated],['Expended',L.reduce((s,p)=>s+N(p.expended),0)]];
  return hbars(k.map(([a,b])=>({k:a,v:b})),{colors:['var(--seq250)','var(--seq350)','var(--seq350)','var(--seq450)','var(--seq550)','var(--seq650)']})+(ap&&!aw?'<p class="small" style="margin:4px 0 0">No awards recorded yet. Budget books carry requests and enacted amounts, not awards; awards, obligations and spending come from status updates.</p>':'')+funnelNote(L)+sharedNote(L);}
 // Where a stage holds more than the one before it, say which projects cause it and why, rather than show an impossible pipeline.
@@ -2208,7 +2208,7 @@ function pEdit(p){const t=$('#pt');
 function datePanel(p){const D=window.CorbelDates;if(!D) return '';const R=D.read(p).v,I=D.check(p),fa=D.finish(p);
  return '<div class="panel"><h3 style="margin-top:0">Key dates – one record with HANK and ADAM</h3><p class="small">PAULA owns award, notice to proceed and the forecast; HANK owns the turnover dates. An actual date beats a forecast everywhere.</p>'+
   '<table class="ptable"><thead><tr><th>Date</th><th>Recorded</th><th>Source</th></tr></thead><tbody>'+D.ORDER.map(([k,n])=>'<tr><td>'+n+'</td><td>'+(R[k]?fd(R[k].date):'<span class="small">–</span>')+'</td><td class="small">'+(R[k]?esc(R[k].src):'')+'</td></tr>').join('')+
-  '<tr><td><b>Completion used by every tool</b></td><td><b>'+(fa?fd(fa.date):'–')+'</b></td><td class="small">'+(fa?esc(fa.src):'')+'</td></tr></tbody></table>'+
+  '<tr><td><b>Completion used by every tool</b></td><td><b>'+(fa?(fa.mo?fdp(fa.date,'month'):fd(fa.date)):'–')+'</b></td><td class="small">'+(fa?esc(fa.src):'')+'</td></tr></tbody></table>'+
   (I.length?'<div class="find" style="border-left:4px solid var(--watch);padding:8px 10px;margin-top:10px"><b>Dates don’t add up</b>'+I.map(x=>'<div style="margin-top:6px">'+esc(x.text)+(x.kind==='conflict'?'<div class="row" style="gap:6px;margin-top:4px">'+[...new Map(x.vals.map(v=>[v.date,v])).values()].map(v=>'<button class="sm" data-dpick="'+x.k+'|'+v.date+'">Use '+esc(fd(v.date))+' ('+esc(v.src)+')</button>').join('')+'</div>':'')+'</div>').join('')+'</div>':'<p class="small" style="margin-top:8px">✓ The dates are in order and every tool agrees.</p>')+'</div>';}
 function calPanel(p){const D=window.CorbelDates;if(!D) return '';const C=D.calMs(p,P);if(!C.length) return '';const now=today().slice(0,7);
  return '<div class="panel"><h3 style="margin-top:0">From the budget calendar</h3><p class="small">Budget year FY'+esc(String(p.fy))+', '+esc(D.MSTN[C[0].fam])+' template'+(C[0].src?' ('+esc(C[0].src)+')':'')+'. A milestone with no date of its own takes the calendar date; ADAM uses it for its readiness ask-by dates.</p><table class="ptable"><thead><tr><th>Milestone</th><th>Calendar date</th><th>This project</th><th>Status</th></tr></thead><tbody>'+
@@ -3159,8 +3159,8 @@ function ipEvidence(sel){const E=[];const add=(src,text)=>{if(text) E.push({id:'
  if(item){add('Action register',KIND.find(k=>k[0]===item.kind)[1]+' pending: '+item.text+(item.org?'. Owner: '+orgN(item.org):'')+(item.due?'. Due '+fd(item.due)+(regLate(item)?' (late)':''):''));if(item.notes) add('Action register','Notes: '+item.notes);}
  if(p){add('PAULA project record',p.name+' – '+[p.installation,p.service,p.fy?'FY'+p.fy:'','phase '+p.phase+' ('+PHASES[N(p.phase)||1]+')'].filter(Boolean).join(', '));
   add('PAULA project record','Programming status: '+(PROGN(progOf(p))==='Not set'?'not set':PROGN(progOf(p)))+(isAuth(p)?'':' (not authorized)')+'. Cost: programmed '+M(N(p.programmed))+(N(p.authorized)&&isAuth(p)?', authorized '+M(N(p.authorized)):'')+(N(p.award)?', awarded '+M(N(p.award)):'')+(est(p)?', current estimate '+M(est(p)):''));
-  if(ffAct(p)) add('PAULA project record','Completed '+fd(ffAct(p).date)+' ('+ffAct(p).src+')'+(p.baseline_finish?' against a baseline of '+fd(p.baseline_finish):''));dIss(p).forEach(x=>add('Date check',x.text));
-  if(p.forecast_finish&&!ffAct(p)) add('PAULA project record','Forecast completion '+ffd(p)+(p.baseline_finish?' against a baseline of '+fd(p.baseline_finish):''));
+  if(ffAct(p)) add('PAULA project record','Completed '+fd(ffAct(p).date)+' ('+ffAct(p).src+')'+(p.baseline_finish?' against a baseline of '+bfd(p):''));dIss(p).forEach(x=>add('Date check',x.text));
+  if(p.forecast_finish&&!ffAct(p)) add('PAULA project record','Forecast completion '+ffd(p)+(p.baseline_finish?' against a baseline of '+bfd(p):''));
   const h=health(p);add('PAULA health engine','Health '+LV(h).n+(h.parts.filter(z=>z.l>0).length?': '+h.parts.filter(z=>z.l>0).map(z=>z.dim+' – '+z.r).join('; '):''));
   const sp=stP(p);if(sp&&sp.tools){const n=sp.tools.nora;if(n){add('NORA',n.need_statement);(n.gaps||[]).slice(0,3).forEach(g=>add('NORA','Gap – '+[g.area,g.current&&'has '+g.current,g.required&&'needs '+g.required,g.impact].filter(Boolean).join('; ')));}
    const e=(sp.tools.record||{}).earl;if(e&&e.recommended){add('EARL',e.recommended.rationale||('Recommends '+e.recommended.name));(e.alternatives||[]).forEach(a=>add('EARL','Alternative '+a.name+': life-cycle cost '+M(N(a.npv))+(a.screened_out?' (screened out)':'')));}
@@ -3958,7 +3958,9 @@ function hnOut(){const r=PR();return filtered().filter(p=>!N(p.award)&&funds(p).
 // Work under way with no amount on record, or an amount the sources say is not public: the money is unknown, not missing.
 // A forecast known only to the year reads as the year; the date math counts it as 31 Dec.
 const dys=n=>n+(Math.abs(n)===1?' day':' days');
-function ffd(p){return p.forecast_prec==='year'&&/^\d{4}/.test(p.forecast_finish||'')?p.forecast_finish.slice(0,4)+' (year only)':fd(p.forecast_finish);}
+function fdp(d,prec){const m=/^(\d{4})-(\d{2})/.exec(d||'');return prec==='month'&&m?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]+' '+m[1]:fd(d);}
+function ffd(p){return p.forecast_prec==='year'&&/^\d{4}/.test(p.forecast_finish||'')?p.forecast_finish.slice(0,4)+' (year only)':fdp(p.forecast_finish,p.forecast_prec);}
+function bfd(p){return fdp(p.baseline_finish,p.baseline_prec);}
 function amtNotPublic(p){return !N(p.award)&&!N(p.obligated)&&!N(p.cwe)&&((N(p.phase)||0)>=5||/amount[^.]{0,40}not public|not public in these sources/i.test(p.notes||''));}
 // A project whose only lines are budget-book requests, in years with no enacted or NDAA data loaded anywhere in the portfolio, cannot show its authority yet: that is a data gap, not a warning.
 const REQONLY='Authority not yet loaded – budget request only';
