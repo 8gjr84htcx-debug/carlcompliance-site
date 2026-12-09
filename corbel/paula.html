@@ -1389,6 +1389,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Math.random().toString(36).slice(2,9);
 const today=()=>new Date().toLocaleDateString('en-CA');
 const N=v=>{const x=Number(String(v??'').replace(/[$,]/g,''));return isFinite(x)?x:0;};
+const FUT=v=>{const t0=String(v??'');if(typeof v==='number'||/^\s*[\d$,.]*\s*$/.test(t0))return N(v);let t=0;t0.split(';').forEach(x=>{if(/requested/i.test(x))return;const m=x.match(/\$([\d,]+(?:\.\d+)?)\s*K/i);if(m)t+=N(m[1])*1000;});return t;};
 const M=n=>{const a=Math.abs(n);return (n<0?'-':'')+(a>=1e9?'$'+(a/1e9).toFixed(2)+'B':a>=1e6?'$'+(a/1e6).toFixed(a>=1e8?0:1)+'M':a>=1e3?'$'+Math.round(a/1e3)+'K':'$'+Math.round(a));};
 const pct=(x,d=0)=>(x*100).toFixed(d)+'%';
 const dd=(a,b)=>Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5);
@@ -3500,9 +3501,11 @@ function tkState(i){if(i.status==='closed') return {k:'closed',t:'Closed'};const
 const TKC={late:['#fbeeee','#9b2c2c'],risk:['#fdf1d6','#7a5200'],ok:['#e3f4e3','#006300'],ready:['#e3f4e3','#006300'],closed:['#eeedea','#52514e']};
 const tkChip=st=>'<span class="chip" style="background:'+TKC[st.k][0]+';color:'+TKC[st.k][1]+'">'+esc(st.t)+'</span>';
 // Plan the chain backward from the internal suspense, a set number of working days per step (an adjustable assumption).
-function tkPlan(i){const c=i.chain||[];const it=tkInt(i);if(!it||!c.length) return;const n=c.length;let step=N(TKS().step);
+function tkPlan(i){const c=i.chain||[];let it=tkInt(i);if(!it||!c.length) return;const n=c.length;let step=N(TKS().step);
  // a long chain must not start before the tasker arrived: squeeze the steps into the working days left
- const start=i.recv||today();if(wdAdd(it,-(n-1)*step)<start){let avail=0;for(let d=start;d<it&&avail<400;d=wdAdd(d,1)) avail++;step=n>1?Math.max(0,Math.floor(avail/(n-1))):0;}
+ const start=i.recv||today();
+ // the internal suspense has already passed: no step is planned before today – the remaining steps fall due today
+ if(it<start&&start<=today()) it=start;if(wdAdd(it,-(n-1)*step)<start){let avail=0;for(let d=start;d<it&&avail<400;d=wdAdd(d,1)) avail++;step=n>1?Math.max(0,Math.floor(avail/(n-1))):0;}
  c.forEach((s,k)=>{if(s.status==='done') return;s.due=wdAdd(it,-(n-1-k)*step);if(s.due<start&&start<=it) s.due=start;});}
 function tkStd(i){const p=pById(i.pid);const own=i.org||orgBy('JPMO');const svc=p?orgBy(svcOrg(p)):'';const st=[{org:own,role:'draft'},{org:orgBy('JPMO'),role:'review'}];if(svc) st.push({org:svc,role:'concur'});if(p) st.push({org:orgBy(dcaFor(p)),role:'concur'});st.push({org:orgBy('JPMO'),role:'sign'});
  i.chain=st.filter((s,k,a)=>s.org&&!(k&&a[k-1].org===s.org&&a[k-1].role===s.role)).map(s=>({id:uid(),...s,poc:'',due:'',done:'',status:'pending',notes:''}));tkPlan(i);}
@@ -3603,7 +3606,7 @@ function crHold(p){const c=crNow();if(!c||N(p.award)) return null;const L=(p.fun
  const prior=L.some(l=>N(l.fy)<c.fy&&SI(l.stage)>=SI('appropriated'));const ps=progOf(p);if(!cur.length&&!['pb','authorized'].includes(ps)) return null;
  return prior?{kind:'inc',t:'FY'+c.fy+' increment waits on full-year appropriations; the CR runs at FY'+(c.fy-1)+' rates through '+fd(c.through)}:{kind:'new',t:'New start held by the FY'+c.fy+' CR until full-year appropriations pass; the CR runs through '+fd(c.through)};}
 function nextIncFY(p){if(!isIncr(p)) return null;const L=(p.funds||[]).filter(l=>!isHN(l)&&SI(l.stage)>=SI('programmed'));if(!L.length) return null;const mx=Math.max(...L.map(l=>N(l.fy)));
- const tot=N(p.authorized)||N(p.programmed);const have=L.reduce((a,l)=>a+N(l.amt),0);if(tot&&have>=tot*.98&&!N(p.incr_future)) return null;return mx+1;}
+ const tot=N(p.authorized)||N(p.programmed);const have=L.reduce((a,l)=>a+N(l.amt),0);if(tot&&have>=tot*.98&&!FUT(p.incr_future)) return null;return mx+1;}
 function nextDec(p){const h=crHold(p);if(h) return {t:h.t,d:crNow().through,cr:h.kind};
  const nf=nextIncFY(p);if(nf){const Y=calYear(nf);const pom=Y.find(e=>e.k==='pom'),pb=Y.find(e=>e.k==='pb');const nx=[pom,pb].filter(e=>e&&e.d>=today());
   return {t:nx.length?'Next increment (FY'+nf+'): '+nx.map(e=>e.n.replace(/ – FY\d+$/,'')+' '+fd(e.d)).join(', '):'Next increment would be FY'+nf+', but that budget is already submitted with no increment for it – ask the Lead Service when it comes',d:nx.length?nx[0].d:null,inc:nf};}
@@ -3969,7 +3972,7 @@ function fundFlags(p){const F=[];const e=est(p)||value(p),auth=N(p.authorized),c
  // Incrementally funded projects get their money in planned increments: what is not yet appropriated is expected, not short.
  if(isIncr(p)){const apFY=new Set(us.filter(l=>SI(l.stage)>=SI('appropriated')).map(l=>N(l.fy)+'|'+ACC(l.src)[0]));
   // money still to come: years and accounts with no appropriation yet, counted once at their furthest stage (authorization of the whole project is not money)
-  const rq=curLines(us.filter(l=>l.src!=='PD'&&l.stage!=='authreq'&&SI(l.stage)<SI('appropriated')&&SI(l.stage)>=SI('programmed')&&!apFY.has(N(l.fy)+'|'+ACC(l.src)[0]))).reduce((a,l)=>a+N(l.amt),0);const fu=N(p.incr_future);const tot=N(p.authorized)||N(p.programmed)||e;const left=tot-ap-rq-fu;
+  const rq=curLines(us.filter(l=>l.src!=='PD'&&l.stage!=='authreq'&&SI(l.stage)<SI('appropriated')&&SI(l.stage)>=SI('programmed')&&!apFY.has(N(l.fy)+'|'+ACC(l.src)[0]))).reduce((a,l)=>a+N(l.amt),0);const fu=FUT(p.incr_future);const tot=N(p.authorized)||N(p.programmed)||e;const left=tot-ap-rq-fu;
   // the 1391 shows every increment (its authorization and appropriation summary has no future request) and costs more than all of them: the gap is a shortfall, not a later increment
   {const A13=p.f1391&&p.f1391.auth&&p.f1391.auth.v,c13=p.f1391&&p.f1391.cwe?N(p.f1391.cwe.v):0;if(c13&&!fu&&Array.isArray(A13)&&A13.length&&!A13.some(r=>/future/i.test(r.row||''))&&c13-ap-rq>Math.max(ap*.05,1e6)) F.push([2,'Funding shortfall of '+M(c13-ap-rq)+' (+'+Math.round((c13-ap-rq)/(ap+rq)*100)+'%): '+M(ap)+' appropriated'+(rq?' and '+M(rq)+' requested':'')+' across every increment on the 1391, against its '+M(c13)+' cost (from '+p.f1391.cwe.src+'; increments from '+p.f1391.auth.src+').','']);}
   us.forEach(l=>{if(SI(l.stage)>=SI('appropriated')&&l.req!=null&&N(l.amt)<N(l.req)) F.push([1,'FY'+l.fy+' increment enacted at '+M(N(l.amt))+' against '+M(N(l.req))+' requested ('+M(N(l.req)-N(l.amt))+' less). The Lead Service has to cover the difference in a later increment.','']);});
