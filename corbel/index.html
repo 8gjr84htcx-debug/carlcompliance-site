@@ -3,44 +3,131 @@
 <head>
 <meta charset="utf-8">
 <script id="corbel-pf">/* Corbel portfolios: each portfolio keeps its own copy of every tool's data in this browser.
-   "My portfolio" uses the plain keys; any other portfolio stores its keys as pf:<id>:<key>. */
+   "My portfolio" uses the plain keys; any other portfolio stores its keys as pf:<id>:<key>.
+   corbel167: the data lives in IndexedDB (database "corbel", store "kv", one record per key name), not localStorage, which Chrome caps
+   at about 5 million characters per site. Only small settings stay in localStorage (LOCAL below). The tools still call
+   localStorage.getItem/setItem/removeItem: those calls read and write an in-memory copy of every record, loaded once when the page
+   opens, and every key one action changes is written in the background in a single IndexedDB transaction – all of it or none of it.
+   The page's own scripts wait (type="text/corbel-wait") until the records are loaded, then run in order. */
 (function(){
  var ls;try{ls=window.localStorage;}catch(e){return;}if(!ls||window.CorbelPF) return;
  var SP=Storage.prototype,g=SP.getItem,s=SP.setItem,r=SP.removeItem;
- var SHARED={corbel_role:1,corbel_issues:1,corbel_portfolio:1,carl_ai_base:1,carl_ai_admin:1,paula_layout:1};// carl_ai_cache stays with its portfolio, so test answers never reach real work
+ var SHARED={corbel_role:1,corbel_issues:1,corbel_portfolio:1,carl_ai_base:1,carl_ai_admin:1,paula_layout:1,corbel_clusters:1};// carl_ai_cache stays with its portfolio, so test answers never reach real work
+ // Small settings that stay in localStorage: the active portfolio, the role, the AI connection, layout, the cluster table, the store marker.
+ var LOCAL={corbel_portfolio:1,corbel_role:1,carl_ai_base:1,carl_ai_admin:1,paula_layout:1,corbel_clusters:1,corbel_idb:1};
  function cur(){try{return g.call(ls,'corbel_portfolio')||'';}catch(e){return '';}}
  function nk(k){var c=cur();k=String(k);return c&&!SHARED[k]&&k.indexOf('pf:')!==0?'pf:'+c+':'+k:k;}
- SP.getItem=function(k){return g.call(this,this===ls?nk(k):k);};
- SP.setItem=function(k,v){return s.call(this,this===ls?nk(k):k,v);};
- SP.removeItem=function(k){return r.call(this,this===ls?nk(k):k);};
+ function local(full){return full.indexOf('pf:')!==0&&!!LOCAL[full];}
+
+ // ---------- the store ----------
+ var DBN='corbel',OS='kv',MEM=Object.create(null),dirty=new Map(),db=null,mode='boot',chain=Promise.resolve(),timer=0,lastErr=null,bc=null;
+ try{bc=new BroadcastChannel('corbel-store');}catch(e){}
+ function idbOpen(){return new Promise(function(res,rej){var q=indexedDB.open(DBN,1);q.onupgradeneeded=function(){q.result.createObjectStore(OS);};q.onsuccess=function(){res(q.result);};q.onerror=function(){rej(q.error||new Error('IndexedDB would not open'));};q.onblocked=function(){rej(new Error('IndexedDB is blocked by another Corbel tab'));};});}
+ function loadAll(){return new Promise(function(res,rej){var o=Object.create(null),t=db.transaction(OS,'readonly'),st=t.objectStore(OS),K,V;
+  st.getAllKeys().onsuccess=function(e){K=e.target.result;};st.getAll().onsuccess=function(e){V=e.target.result;};
+  t.oncomplete=function(){for(var i=0;i<K.length;i++) o[K[i]]=V[i];res(o);};t.onerror=t.onabort=function(){rej(t.error||new Error('Reading the saved records failed'));};});}
+ // One transaction: every put and delete in ops, or none of them.
+ function txWrite(ops,failAt){return new Promise(function(res,rej){var t;try{t=db.transaction(OS,'readwrite',{durability:'strict'});}catch(e){return rej(e);}var st=t.objectStore(OS),n=0;
+  t.oncomplete=function(){res();};t.onerror=function(e){e.preventDefault&&e.preventDefault();};t.onabort=function(){rej(t.error||new Error(failAt!=null?'Save stopped part-way (test)':'The save was cancelled'));};
+  try{ops.forEach(function(op){if(failAt!=null&&n++===failAt){t.abort();throw 0;}if(op[1]==null) st.delete(op[0]);else st.put(op[1],op[0]);});if(t.commit) t.commit();}catch(e){if(e!==0){try{t.abort();}catch(x){}}}});}
+ function txRead(keys){return new Promise(function(res,rej){var o={},t=db.transaction(OS,'readonly'),st=t.objectStore(OS);keys.forEach(function(k){st.get(k).onsuccess=function(e){o[k]=e.target.result;};});t.oncomplete=function(){res(o);};t.onerror=t.onabort=function(){rej(t.error);};});}
+
+ function toolName(){var m=location.pathname.match(/([a-z]+)\.html$/i);return m?m[1].toUpperCase():'Corbel home';}
+ function pfName(full){var m=String(full).match(/^pf:([^:]+):/);var id=m?m[1]:'';return NAMES[id]||id||'My portfolio';}
+ function flush(){timer=0;if(mode!=='idb'||!dirty.size) return chain;var snap=dirty;dirty=new Map();var ops=[];snap.forEach(function(v,k){ops.push([k,v]);});
+  var fail=window.__corbelFailNextSave;if(fail!=null) window.__corbelFailNextSave=null;
+  var pr=chain.then(function(){return txWrite(ops,fail==null?null:Math.min(+fail||0,ops.length-1));}).then(function(){lastErr=null;hideErr();
+    if(bc) try{var o={};ops.forEach(function(op){o[op[0]]=op[1];});bc.postMessage({w:o});}catch(e){}},
+   function(e){snap.forEach(function(v,k){if(!dirty.has(k)) dirty.set(k,v);});var keys=ops.map(function(o){return o[0];});lastErr={why:(e&&(e.message||e.name))||'unknown error',keys:keys,at:new Date()};showErr();throw e;});
+  chain=pr.catch(function(){});return chain;}
+ function sched(){if(!timer){timer=1;(window.queueMicrotask||function(f){Promise.resolve().then(f);})(flush);}}
+ var STORE=window.CorbelStore={
+  get:function(k){if(mode==='idb'&&!local(k)) return k in MEM?MEM[k]:null;return g.call(ls,k);},
+  set:function(k,v){v=String(v);if(mode==='idb'&&!local(k)){MEM[k]=v;dirty.set(k,v);sched();return;}if(mode==='boot'&&!local(k)) throw new Error('Corbel is still loading its saved records – try again in a moment');return s.call(ls,k,v);},
+  del:function(k){if(mode==='idb'&&!local(k)){delete MEM[k];dirty.set(k,null);sched();return;}return r.call(ls,k);},
+  keys:function(pre){pre=pre||'';var out=[];if(mode==='idb'){for(var k in MEM) if(k.indexOf(pre)===0) out.push(k);}for(var i=0;i<ls.length;i++){var x=ls.key(i);if(x&&x.indexOf(pre)===0&&out.indexOf(x)<0) out.push(x);}return out;},
+  flush:function(){return flush();},
+  saved:function(){return chain.then(function(){if(dirty.size) return flush().then(function(){if(lastErr) throw new Error(lastErr.why);});if(lastErr) throw new Error(lastErr.why);});},
+  // Replace every key under one prefix with a new set, in one transaction (used to load or reset a portfolio).
+  replace:function(pre,obj){var ops=[];Object.keys(MEM).forEach(function(k){if(k.indexOf(pre)===0&&!(k.slice(pre.length) in obj)) ops.push([k,null]);});Object.keys(obj).forEach(function(k){ops.push([pre+k,obj[k]]);});
+   if(mode!=='idb'){ops.forEach(function(o){if(o[1]==null) r.call(ls,o[0]);else s.call(ls,o[0],o[1]);});return Promise.resolve();}
+   var pr=chain.then(function(){return txWrite(ops);}).then(function(){ops.forEach(function(o){if(o[1]==null) delete MEM[o[0]];else MEM[o[0]]=o[1];dirty.delete(o[0]);});if(bc) try{bc.postMessage({reload:pre});}catch(e){}});chain=pr.catch(function(){});return pr;},
+  mode:function(){return mode;},sizes:function(){var o={};for(var k in MEM){var m=k.match(/^pf:([^:]+):/),id=m?m[1]:'';o[id]=(o[id]||0)+MEM[k].length;}return o;},lastError:function(){return lastErr;},
+  persisted:null,migrated:null};
+ if(bc) bc.onmessage=function(e){var d=e.data||{};if(d.w) Object.keys(d.w).forEach(function(k){if(dirty.has(k)) return;var o=MEM[k];if(d.w[k]==null) delete MEM[k];else MEM[k]=d.w[k];
+   try{window.dispatchEvent(new StorageEvent('storage',{key:k,oldValue:o==null?null:o,newValue:d.w[k],storageArea:ls}));}catch(x){}});};
+
+ // The error a failed save shows: which tool, which portfolio, why – and the change stays on screen, with Retry and Export.
+ function hideErr(){var d=document.getElementById('csErr');if(d&&!d.dataset.stop) d.remove();}
+ function showErr(msg,stop){var go=function(){var d=document.getElementById('csErr');if(!d){d=document.createElement('div');d.id='csErr';d.setAttribute('role','alert');d.style.cssText='position:fixed;left:12px;right:12px;top:12px;z-index:10003;background:#9B2C2C;color:#fff;padding:10px 14px;border-radius:8px;font:14px/1.4 system-ui,sans-serif';(document.body||document.documentElement).appendChild(d);}
+   if(stop){d.dataset.stop='1';d.innerHTML=msg;return;}var e=lastErr||{keys:[]};var pf=e.keys.map(pfName).filter(function(x,i,a){return a.indexOf(x)===i;}).join(', ');
+   d.innerHTML='<b>Not saved – '+toolName()+', '+pf+'.</b> '+String(e.why).replace(/[<&]/g,'')+'. Your change is still on screen and has not been lost; retry, or export it to a file. <button id="csRetry" style="margin-left:8px">Retry</button> <button id="csExp">Export the unsaved change</button>';
+   document.getElementById('csRetry').onclick=function(){STORE.flush();};
+   document.getElementById('csExp').onclick=function(){var o={schema:'corbel-unsaved-1',tool:toolName(),saved:new Date().toISOString(),keys:{}};dirty.forEach(function(v,k){o.keys[k]=v;});var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='Corbel_Unsaved_'+toolName()+'_'+new Date().toLocaleDateString('en-CA')+'.json';a.setAttribute('data-no-pf','1');document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},300);};};
+  if(document.body) go();else document.addEventListener('DOMContentLoaded',go);}
+
+ // ---------- open, migrate once, then load ----------
+ // Every Corbel key still in localStorage is copied into IndexedDB in one transaction, read back and compared; only when every one matches
+ // is the localStorage copy deleted. If anything differs, both copies are kept, the page stops and says so.
+ function legacyKeys(){var out=[];for(var i=0;i<ls.length;i++){var k=ls.key(i);if(k&&!local(k)) out.push(k);}return out;}
+ var ready=(window.indexedDB?idbOpen():Promise.reject(new Error('This browser has no IndexedDB'))).then(function(d){db=d;db.onversionchange=function(){db.close();};return loadAll();}).then(function(o){MEM=o;
+   var L=legacyKeys();if(!L.length){STORE.migrated={n:0,ok:true};return;}var src={};L.forEach(function(k){src[k]=g.call(ls,k);});var ops=L.map(function(k){return [k,src[k]];});
+   return txWrite(ops).then(function(){return txRead(L);}).then(function(back){var bad=L.filter(function(k){return back[k]!==src[k];});
+     if(bad.length){STORE.migrated={n:L.length,ok:false,bad:bad};throw {stop:'<b>Corbel could not move its data safely.</b> '+bad.length+' of '+L.length+' saved records did not read back the same from the browser database ('+bad.slice(0,3).join(', ').replace(/[<&]/g,'')+(bad.length>3?' …':'')+'). Both copies are kept and nothing was changed. The tools are stopped on this page so the two copies cannot drift apart. Back up from the Corbel home page and report this.'};}
+     L.forEach(function(k){MEM[k]=src[k];r.call(ls,k);});s.call(ls,'corbel_idb','1');STORE.migrated={n:L.length,ok:true,chars:L.reduce(function(a,k){return a+k.length+src[k].length;},0)};});
+  }).then(function(){mode='idb';
+   try{if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().then(function(p){STORE.persisted=p;});}catch(e){}});
+ STORE.ready=ready.then(function(){return true;},function(e){
+  if(e&&e.stop){mode='stopped';showErr(e.stop,true);return false;}
+  // No IndexedDB (a private window in some browsers): keep using localStorage as before, and say so once.
+  mode='ls';try{console.warn('Corbel storage: using localStorage –',e&&e.message);}catch(x){}return true;});
+
+ SP.getItem=function(k){if(this!==ls) return g.call(this,k);return STORE.get(nk(k));};
+ SP.setItem=function(k,v){if(this!==ls) return s.call(this,k,v);return STORE.set(nk(k),v);};
+ SP.removeItem=function(k){if(this!==ls) return r.call(this,k);return STORE.del(nk(k));};
+
  var NAMES={'':'My portfolio',test:'Test portfolio',ipac:'Indo-Pacific rehearsal'};var SEEDED={test:'test_portfolio.json',ipac:'ipac_portfolio.json'};
- function keysOf(id){var out=[],p='pf:'+id+':';for(var i=0;i<ls.length;i++){var k=ls.key(i);if(k&&k.indexOf(p)===0) out.push(k);}return out;}
- function wipe(id){keysOf(id).forEach(function(k){r.call(ls,k);});}
- function seed(id){return fetch('/corbel/'+(SEEDED[id]||'test_portfolio.json'),{cache:'no-cache'}).then(function(x){if(!x.ok) throw new Error('Portfolio data not found');return x.json();}).then(function(j){
-   wipe(id);Object.keys(j.keys||{}).forEach(function(k){s.call(ls,'pf:'+id+':'+k,typeof j.keys[k]==='string'?j.keys[k]:JSON.stringify(j.keys[k]));});s.call(ls,'pf:'+id+':corbel_seeded',j.version||'1');});}
+ function seed(id){return STORE.ready.then(function(){return fetch('/corbel/'+(SEEDED[id]||'test_portfolio.json'),{cache:'no-cache'});}).then(function(x){if(!x.ok) throw new Error('Portfolio data not found');return x.json();}).then(function(j){
+   var o={};Object.keys(j.keys||{}).forEach(function(k){o[k]=typeof j.keys[k]==='string'?j.keys[k]:JSON.stringify(j.keys[k]);});o.corbel_seeded=j.version||'1';return STORE.replace('pf:'+id+':',o);});}
  window.CorbelPF={cur:cur,name:function(){return NAMES[cur()]||cur();},names:NAMES,
   use:function(id){id=id||'';var go=function(){if(id) s.call(ls,'corbel_portfolio',id);else r.call(ls,'corbel_portfolio');};
-   if(SEEDED[id]&&!g.call(ls,'pf:'+id+':corbel_seeded')) return seed(id).then(go);go();return Promise.resolve();},
+   return STORE.ready.then(function(){if(SEEDED[id]&&!STORE.get('pf:'+id+':corbel_seeded')) return seed(id).then(go);go();});},
   reset:function(id){return seed(id||'test');},
   // One file holding every Corbel tool's data for the current portfolio, and the way back.
   TOOLKEYS:['milcon_store','milcon_record','nora_project','earl_project','piper_project','scott_project','sophie_project','sophie_to_scott','ccs_project','ccs_import','ccs_by_pid','cora_selection','scott_last','irma_project','quinn_project','paula_project','adam_portfolio','hank_portfolio','corbel_lessons','vera_assess'],
   backup:function(){var c=cur(),o={schema:'corbel-backup-1',portfolio:NAMES[c]||c||'My portfolio',saved:new Date().toISOString(),keys:{}},n=0;
-   this.TOOLKEYS.forEach(function(k){var v=g.call(ls,nk(k));if(v!=null){o.keys[k]=v;n++;}});
+   this.TOOLKEYS.forEach(function(k){var v=STORE.get(nk(k));if(v!=null){o.keys[k]=v;n++;}});
    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download=(c?'TEST_':'')+'Corbel_Backup_'+new Date().toLocaleDateString('en-CA')+'.json';document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},300);return n;},
   restore:function(file){return file.text().then(function(t){var j=JSON.parse(t);if(j.schema!=='corbel-backup-1'||!j.keys) throw new Error('That is not a Corbel backup file');
    var ks=Object.keys(j.keys).filter(function(k){return window.CorbelPF.TOOLKEYS.indexOf(k)>=0;});if(!ks.length) throw new Error('The backup holds no tool data');
-   ks.forEach(function(k){s.call(ls,nk(k),j.keys[k]);});return {n:ks.length,saved:j.saved,from:j.portfolio};});}};
+   ks.forEach(function(k){STORE.set(nk(k),j.keys[k]);});return STORE.saved().then(function(){return {n:ks.length,saved:j.saved,from:j.portfolio};});});}};
  function vNewer(a,b){var k=function(v){var m=String(v||'').match(/^(\d{4}-\d\d-\d\d)(?:-ip(\d+))?/);return m?[m[1],+(m[2]||0)]:['',0];};var x=k(a),y=k(b);return x[0]>y[0]||(x[0]===y[0]&&x[1]>y[1]);}
  function band(){if(!cur()||document.getElementById('pfband')) return;var d=document.createElement('div');d.id='pfband';
   d.style.cssText='background:#C9A227;color:#10303F;font:600 13px/1.3 "Segoe UI",system-ui,sans-serif;padding:6px 14px;text-align:center;position:relative;z-index:50';
-  var sv=g.call(ls,'pf:'+cur()+':corbel_seeded')||'';
+  var sv=STORE.get('pf:'+cur()+':corbel_seeded')||'';
   // Stored data brought up to newer starting data carries that version in its own record: the label follows the data, not the day this browser was first seeded.
-  try{var pa=JSON.parse(g.call(ls,'pf:'+cur()+':paula_project')||'null'),dv=pa&&pa.startingData;if(dv&&vNewer(dv,sv)){sv=dv;s.call(ls,'pf:'+cur()+':corbel_seeded',dv);}}catch(e){}
+  try{var pa=JSON.parse(STORE.get('pf:'+cur()+':paula_project')||'null'),dv=pa&&pa.startingData;if(dv&&vNewer(dv,sv)){sv=dv;STORE.set('pf:'+cur()+':corbel_seeded',dv);}}catch(e){}
   var sm=sv.match(/^(\d{4})-(\d\d)-(\d\d)/),sv2=(sv.match(/-(ip\d+)$/)||[])[1],sd=sm?' Starting data of '+(+sm[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+sm[2]-1]+' '+sm[1]+(sv2?' ('+sv2+')':'')+'.':'';
   d.innerHTML=(NAMES[cur()]||cur())+(cur()==='ipac'?' – Indo-Pacific projects from every Service’s public FY2019 to FY2027 MILCON budget books (FY2022 on, plus older years for projects still open), for practice; kept apart from your real projects. Built from Service budget books; minor construction and planning-stage posture projects are mostly not shown.'+sd:' – sample data, kept apart from your real projects.')+' <a href="/corbel/" style="color:#10303F;text-decoration:underline">Switch on the Corbel home page</a>';
   document.body.insertBefore(d,document.body.firstChild);}
  document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');if(a&&cur()&&!a.hasAttribute('data-no-pf')&&!window.__corbelNoPf){var n=a.getAttribute('download')||'';if(n&&n.indexOf('TEST_')!==0) a.setAttribute('download','TEST_'+n);}},true);
- if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',band);else band();
+
+ // ---------- run the page once the records are loaded ----------
+ // The page's scripts are marked type="text/corbel-wait" at build time. They run in document order after the page has loaded and the
+ // records are in memory; DOMContentLoaded and load handlers they add are then called in that order, as they would have been.
+ function loaded(){return new Promise(function(res){if(document.readyState==='complete') res();else window.addEventListener('load',function(){res();});});}
+ function runPage(){var W=[].slice.call(document.querySelectorAll('script[type="text/corbel-wait"]'));var q=[],ql=[],dA=document.addEventListener,wA=window.addEventListener,ol=window.onload;
+  document.addEventListener=function(t,f,o){if(t==='DOMContentLoaded'){q.push(f);return;}return dA.call(document,t,f,o);};
+  window.addEventListener=function(t,f,o){if(t==='load'||t==='DOMContentLoaded'){(t==='load'?ql:q).push(f);return;}return wA.call(window,t,f,o);};
+  try{W.forEach(function(o){var n=document.createElement('script');for(var i=0;i<o.attributes.length;i++){var a=o.attributes[i];if(a.name!=='type') n.setAttribute(a.name,a.value);}n.text=o.text;o.parentNode.replaceChild(n,o);});}
+  finally{document.addEventListener=dA;window.addEventListener=wA;}
+  var ev=function(t){try{return new Event(t);}catch(e){return {type:t};}};
+  q.forEach(function(f){try{typeof f==='function'?f.call(document,ev('DOMContentLoaded')):f.handleEvent(ev('DOMContentLoaded'));}catch(e){setTimeout(function(){throw e;});}});
+  ql.forEach(function(f){try{typeof f==='function'?f.call(window,ev('load')):f.handleEvent(ev('load'));}catch(e){setTimeout(function(){throw e;});}});
+  if(window.onload&&window.onload!==ol) try{window.onload(ev('load'));}catch(e){setTimeout(function(){throw e;});}
+  window.__corbelReady=true;try{window.dispatchEvent(new Event('corbel-ready'));}catch(e){}}
+ Promise.all([STORE.ready,loaded()]).then(function(a){if(!a[0]) return;band();runPage();});
+ window.addEventListener('pagehide',function(){if(dirty.size) flush();});
  // Account strip on every Corbel page: who is signed in, the switch to CARL (only for someone who has both), and Sign out.
  // The door answers /corbel/_me only for a signed-in person; anywhere else (a saved copy, the local test server) nothing shows.
  function acct(){if(document.getElementById('acctbar')||!/^\/corbel(\/|$)/.test(location.pathname)||!window.fetch) return;
@@ -54,7 +141,7 @@
  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',acct);else acct();
 })();
 </script>
-<script id="corbel-dt">/* Corbel dates: one date record per project, read the same way by every tool.
+<script type="text/corbel-wait" id="corbel-dt">/* Corbel dates: one date record per project, read the same way by every tool.
    PAULA owns award, notice to proceed and the forecast; HANK owns the turnover actuals.
    An actual date always beats a forecast. Where two tools disagree, both values are kept and flagged. */
 (function(){
@@ -212,7 +299,7 @@
  window.CorbelDates={MST_DEF:MST_DEF,MSTN:MSTN,MSPH:MSPH,msTemplates:msTemplates,family:family,calMs:calMs,msDate:msDate,LTYPES:LTYPES,JADPS:JADPS,locKey:locKey,locTypeDefault:locTypeDefault,loc:loc,jadpText:jadpText,jadpLate:jadpLate,ORDER:ORDER,NAME:NAME,read:read,finish:finish,check:check,pick:pick,fd:fd,lt:lt,projFinish:projFinish,fyo:fyo,fmy:fmy,capability:capability,capacity:capacity,CAPM:CAPM,capMeta:capMeta,capSt:capSt,capStD:capStD,gapMo:gapMo,ruleText:ruleText,KIND:KIND,adamT:adamT};
 })();
 </script>
-<script id="corbel-id">/* Corbel identity: one Service name, one installation name and one project number form across every tool,
+<script type="text/corbel-wait" id="corbel-id">/* Corbel identity: one Service name, one installation name and one project number form across every tool,
    so "AIR FORCE" and "Air Force", or "ANDERSEN AIR FORCE BASE, GUAM" and "Andersen AFB, Guam", are the same thing. */
 (function(){
  if(window.CorbelID) return;
@@ -333,7 +420,7 @@
  window.prompt=function(msg,def){if(window.__corbelAutoYes) return def==null?'':String(def);var k='p:'+msg;if(pass&&pass.k===k){var v=pass.v;pass=null;return v;}if(document.getElementById('corbel-ask')) return null;var ev=last;
   box(msg,true,def,function(v){if(v!=null){pass={k:k,v:v};if(!replay(ev)) pass={k:k,v:v};}});return null;};})();
 </script>
-<script id="corbel-nt">// ---------- No tool names in what leaves the suite ----------
+<script type="text/corbel-wait" id="corbel-nt">// ---------- No tool names in what leaves the suite ----------
 // Exports carry the record's own words (the posture record, the 1391, the close-out record), never the tool that holds them.
 window.CorbelDeTool=window.CorbelDeTool||function(s){if(typeof s!=='string'||!/\b(ADAM|PAULA|NORA|EARL|PIPER|SOPHIE|IRMA|QUINN|HANK|CORA|SCOTT|VERA|Corbel|CORBEL)\b/.test(s)) return s;
  const R=[[/\bFrom VERA:\s*/g,'From the assessment: '],[/\bfrom VERA\b/g,'from the assessment'],[/\bVERA\b/g,'the assessment'],[/\bRebuilt by PIPER\b/g,'Rebuilt'],[/\bEARL alternative\b/g,'Economic analysis alternative'],[/\bEARL[’']s\b/g,'the economic analysis’s'],[/\s*\((?:NORA|PIPER|CORA|SOPHIE|EARL|SCOTT|IRMA|QUINN|HANK)\)/g,''],[/\bPAULA project data\b/g,'project data'],[/\bPAULA milestone\b/g,'milestone'],[/\bPAULA[’']s forecast\b/g,'the portfolio forecast'],[/\b(?:passed )?to PAULA\b/g,m=>m.replace('PAULA','the portfolio ranking')],[/\bfor PAULA\b/g,'for the portfolio ranking'],
@@ -348,12 +435,12 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
  function CB(parts,opt){try{const t=String((opt&&opt.type)||'');if(window.CorbelDeTool&&/msword|text\/html|text\/csv|text\/plain|vnd\.ms-excel/i.test(t)&&Array.isArray(parts)) parts=parts.map(x=>typeof x==='string'?window.CorbelDeTool(x):x);}catch(e){}return new OB(parts,opt);}
  CB.prototype=OB.prototype;try{Object.setPrototypeOf(CB,OB);}catch(e){}window.Blob=CB;})();
 </script>
-<script id="corbel-is">/* Corbel issue log: one click from any page records what was seen, where, and (on the Test and IPAC portfolios only)
+<script type="text/corbel-wait" id="corbel-is">/* Corbel issue log: one click from any page records what was seen, where, and (on the Test and IPAC portfolios only)
    enough page state to reproduce it. Kept in this browser under its own key, corbel_issues, outside every portfolio,
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel166',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel167',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -469,7 +556,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
  window.CorbelIssues={used:used,open:openPanel,log:openLog,load:load,build:BUILD,snapshot:snapshot,_errs:ERRS};
 })();
 </script>
-<script id="corbel-rd">// Corbel1391: the project's current DD Form 1391, read from PIPER's library (milcon_store.projects[id].tools.piper).
+<script type="text/corbel-wait" id="corbel-rd">// Corbel1391: the project's current DD Form 1391, read from PIPER's library (milcon_store.projects[id].tools.piper).
 // Every tool reads the 1391 from here; none keeps its own copy. Each value carries where it came from:
 // "1391, <file> p.<n>" for a loaded budget-book 1391, "1391, <file>" for a Service 1391 read in review, "1391, built in PIPER" otherwise.
 window.Corbel1391=window.Corbel1391||(function(){
@@ -698,6 +785,9 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O)+(x.jadp?' · '+x.jadp:''),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate,locOwner:locOwner,leadFor:leadFor};})();
 </script>
+
+
+
 
 
 
@@ -1384,7 +1474,7 @@ window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:
       <a href="#" data-issue-log style="margin-left:auto">Issue log (0 open)</a>
     </div>
   </section>
-  <script>
+  <script type="text/corbel-wait">
   (function(){var PF=window.CorbelPF;if(!PF){document.getElementById('pfbar').style.display='none';return;}
    var sel=document.getElementById('pfsel'),rs=document.getElementById('pfreset'),nt=document.getElementById('pfnote'),bar=document.getElementById('pfbar');
    // The rehearsal description is written from the starting data itself: project and requirement counts, the budget-book years and the version.
@@ -1409,7 +1499,7 @@ window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:
       <div class="pfnote" id="pjnote" style="flex:none;min-width:0"></div>
     </div>
   </section>
-  <script>
+  <script type="text/corbel-wait">
   (function(){var sel=document.getElementById('pjsel'),nt=document.getElementById('pjnote'),nx=document.getElementById('pjnext');
    function J(k){try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}}
    function M(n){n=+n||0;var a=Math.abs(n);return a>=1e9?'$'+(a/1e9).toFixed(2)+'B':a>=1e6?'$'+(a/1e6).toFixed(1)+'M':a>=1e3?'$'+Math.round(a/1e3)+'K':'$'+Math.round(a);}
@@ -1684,7 +1774,7 @@ window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:
 
   </details>
 
-  <script>
+  <script type="text/corbel-wait">
   (function(){var sel=document.getElementById('rolesel'),fd=document.getElementById('projfold'),nt=document.getElementById('rolenote');if(!sel||!fd) return;
    function get(){try{return localStorage.getItem('corbel_role')||'theater';}catch(e){return 'theater';}}
    function apply(){var r=get();sel.value=r;fd.open=r!=='theater';nt.textContent=r==='theater'?'Project delivery tools are folded below; they stay one click away.':r==='pm'?'Project delivery tools are open.':'Everything is open.';}
@@ -1703,7 +1793,7 @@ window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:
     <div class="footer-text">&copy; Two Thousand Twenty-Six &middot; All rights reserved</div>
   </footer>
 
-<script id="corbel-lib">
+<script type="text/corbel-wait" id="corbel-lib">
 // ---------- Corbel Excel workbooks: a real .xlsx, built in the page ----------
 // Each sheet: navy header row, frozen header, filters, sized columns, wrapped text, light stripes.
 const XL=(function(){
@@ -1772,7 +1862,7 @@ const XL=(function(){
  function save(name,sheets){if(window.CorbelDeToolDeep) sheets=sheets.map(sh=>Object.assign({},sh,{name:window.CorbelDeTool(sh.name),rows:window.CorbelDeToolDeep(sh.rows)},sh.note?{note:window.CorbelDeTool(sh.note)}:{}));sheets.forEach(s=>{if(!s.widths) s.widths=fit(s.rows,s.max);});const b=book(sheets);const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
  return {save,book,fit};})();
 </script>
-<script id="carl-ai">/* CARL shared AI: AI and CARL's library for every tool on carlcompliance.com,
+<script type="text/corbel-wait" id="carl-ai">/* CARL shared AI: AI and CARL's library for every tool on carlcompliance.com,
    through CARL's server, on CARL's keys, for anyone signed in to
    carl.carlcompliance.com. No key is ever in this page. Signed out, the CARL
    engines simply stay off and each tool keeps working without them. */
@@ -1860,7 +1950,7 @@ const XL=(function(){
  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',gate);else gate();
 })();
 </script>
-<script id="corbel-ch">/* CorbelChat – ask questions of the portfolio, the JPMO way.
+<script type="text/corbel-wait" id="corbel-ch">/* CorbelChat – ask questions of the portfolio, the JPMO way.
    Answers come only from what this browser's Corbel record holds. Numbers are computed by Corbel's own shared rules
    (CorbelDates, CorbelReady) and handed to the AI as facts; the AI is told to copy them, and every figure in an answer
    is checked against the facts afterwards. Advisory: it recommends, it never decides. No vendor or tool names in the UI. */
