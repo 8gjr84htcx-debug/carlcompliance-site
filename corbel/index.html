@@ -189,6 +189,9 @@
   if(!v.subst&&!v.pis&&!v.final&&ISO.test(p.forecast_finish||'')&&p.forecast_finish<t) out.push({k:'forecast',kind:'stale',text:'Forecast completion ('+fd(p.forecast_finish)+') has passed with no actual completion recorded – record the actual date or a new forecast'});
   if(v.subst&&ISO.test(p.forecast_finish||'')&&p.forecast_finish>v.subst.date) out.push({k:'forecast',kind:'conflict2',text:'Substantial completion is recorded '+fd(v.subst.date)+' ('+v.subst.src+'), but the forecast completion still reads '+fd(p.forecast_finish)+' – update the forecast'});
   if(start&&ISO.test(p.forecast_finish||'')&&p.forecast_finish<start&&!v.subst) out.push({k:'forecast',kind:'order',text:'Forecast completion ('+fd(p.forecast_finish)+') is before notice to proceed ('+fd(start)+')'});
+  // A forecast completion before the planned award cannot be right (no construction award recorded yet).
+  var pAw=(p.award_plan&&p.award_plan.v)||(function(){var m=(p.milestones||[]).filter(function(x){return x.name==='Contract award'&&!x.actual&&x.forecast;})[0];return m?m.forecast:'';})()||(p.f1391&&p.f1391.award&&p.f1391.award.v)||'';
+  if(pAw&&!v.award&&!(+p.award>0)&&!((p.awards||[]).some(function(a){return !a.rejected&&a.kind==='construction';}))&&ISO.test(p.forecast_finish||'')&&String(p.forecast_finish).slice(0,7)<String(pAw).slice(0,7)) out.push({k:'forecast',kind:'order',text:'Forecast completion ('+fd(p.forecast_finish)+') is before the planned award ('+fd(String(pAw).slice(0,7)+'-01')+') – re-derive the forecast from the newest award date and duration'});
   if(start&&ISO.test(p.baseline_finish||'')&&p.baseline_finish<start) out.push({k:'baseline',kind:'order',text:'Baseline completion ('+fd(p.baseline_finish)+') is before notice to proceed ('+fd(start)+')'});
   if(ph>=8&&!v.subst&&!v.pis) out.push({k:'phase',kind:'phase',text:'The project is in close-out but has no substantial completion or placed-in-service date'});
   if(ph&&ph<8&&(v.subst||v.pis)) out.push({k:'phase',kind:'phase',text:'Completion is recorded ('+(v.subst?'substantial completion '+fd(v.subst.date):'placed in service '+fd(v.pis.date))+'), but the project is still at phase '+ph+(ph===7?' (construction) – move it to close-out':'')});
@@ -291,7 +294,7 @@
  function locKey(s){return String(s||'').trim().toLowerCase().replace(/\s+/g,' ');}
  function locTypeDefault(s){var t=String(s||'').toLowerCase();if(/tinian|saipan|rota|cnmi|northern mariana/.test(t)) return 'cnmi';if(/micronesia|\bfsm\b|yap|pohnpei|chuuk|kosrae|palau|marshall|kwajalein|\brmi\b|majuro/.test(t)) return 'fas';
   if(/guam|andersen|apra|blaz|wake|american samoa/.test(t)) return 'territory';if(/hawaii|oahu|pearl|schofield|kaneohe|kauai|alaska|california|washington|\b(usa|united states)\b/.test(t)) return 'state';return t.trim()?'hn':'';}
- function loc(s,AA){AA=AA||load('adam_portfolio')||{};var k=locKey(s),L=(AA.locs||{})[k]||{};return {key:k,name:String(L.name||s||'').trim(),type:L.type||locTypeDefault(s),typeSet:!!L.type,jadp:L.jadp||'',jadpDate:L.jadpDate||'',agent:L.agent||'',src:L.src||'',note:L.note||''};}
+ function loc(s,AA){AA=AA||load('adam_portfolio')||{};var k=locKey(s),L=(AA.locs||{})[k];if(!L){var LS=AA.locs||{};for(var q in LS){if((LS[q].aliases||[]).some(function(a){return locKey(a)===k;})){L=LS[q];k=q;break;}}}L=L||{};return {key:k,name:String(L.name||s||'').trim(),type:L.type||locTypeDefault(s),typeSet:!!L.type,jadp:L.jadp||'',jadpDate:L.jadpDate||'',agent:L.agent||'',src:L.src||'',note:L.note||''};}
  // "Complete" with a date still ahead reads as expected, so a future date is never shown as done.
  function jadpText(L){var j=(JADPS.filter(function(x){return x[0]===(L&&L.jadp);})[0]||[0,'Not recorded'])[1].toLowerCase(),d=L&&L.jadpDate?String(L.jadpDate).slice(0,7):'',fut=d&&d>new Date().toISOString().slice(0,7);
   if(L&&L.jadp==='complete'&&fut) return 'JADP: complete expected '+fmy(d);return 'JADP: '+j+(d?' ('+fmy(d)+')':'');}
@@ -832,6 +835,10 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O)+(x.jadp?' · '+x.jadp:''),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate,locOwner:locOwner,leadFor:leadFor};})();
 </script>
+
+
+
+
 
 
 
