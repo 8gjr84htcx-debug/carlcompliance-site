@@ -12,9 +12,9 @@
 (function(){
  var ls;try{ls=window.localStorage;}catch(e){return;}if(!ls||window.CorbelPF) return;
  var SP=Storage.prototype,g=SP.getItem,s=SP.setItem,r=SP.removeItem;
- var SHARED={corbel_role:1,corbel_issues:1,corbel_portfolio:1,carl_ai_base:1,carl_ai_admin:1,paula_layout:1,corbel_clusters:1};// carl_ai_cache stays with its portfolio, so test answers never reach real work
+ var SHARED={corbel_role:1,corbel_issues:1,corbel_portfolio:1,carl_ai_base:1,carl_ai_admin:1,paula_layout:1,corbel_clusters:1,corbel_scope:1};// carl_ai_cache stays with its portfolio, so test answers never reach real work
  // Small settings that stay in localStorage: the active portfolio, the role, the AI connection, layout, the cluster table, the store marker.
- var LOCAL={corbel_portfolio:1,corbel_role:1,carl_ai_base:1,carl_ai_admin:1,paula_layout:1,corbel_clusters:1,corbel_idb:1};
+ var LOCAL={corbel_portfolio:1,corbel_role:1,carl_ai_base:1,carl_ai_admin:1,paula_layout:1,corbel_clusters:1,corbel_scope:1,corbel_idb:1};
  function cur(){try{return g.call(ls,'corbel_portfolio')||'';}catch(e){return '';}}
  function nk(k){var c=cur();k=String(k);return c&&!SHARED[k]&&k.indexOf('pf:')!==0?'pf:'+c+':'+k:k;}
  function local(full){return full.indexOf('pf:')!==0&&!!LOCAL[full];}
@@ -443,7 +443,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel169',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel170',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -688,9 +688,13 @@ window.CorbelCluster=window.CorbelCluster||(function(){
  var DEF=[['Guam','guam, andersen, apra, finegayan, blaz, polaris, barrigada, dixon, joint region marianas'],['CNMI','cnmi, northern mariana, tinian, saipan, rota'],['FSM','fsm, micronesia, yap, chuuk, truk, pohnpei, ponape, kosrae, kolonia, colonia, weno, palikir, woleai, ulithi'],
   ['Palau','palau, malakal, babeldaob, koror, angaur, peleliu, airai'],['Marshall Islands','marshall, rmi, kwajalein, majuro, ebeye, roi-namur'],['Japan','japan, okinawa, kadena, yokota, yokosuka, sasebo, iwakuni, atsugi, zama, misawa, camp butler, camp foster, camp schwab, camp hansen, futenma'],
   ['Korea','korea, humphreys, osan, kunsan, pohang, chinhae, yecheon, mujuk, camp walker, camp carroll'],['Philippines','philippin, luzon, palawan, basa, subic, edca, magsaysay, lumbia, mactan, balabac, cagayan, isabela'],['Australia','australia, darwin, tindal, stirling, robertson barracks'],
-  ['Hawaii','hawaii, kauai, oahu, pearl, hickam, schofield, kaneohe, barking sands, shafter, wheeler, helemano, pohakuloa'],['Other','']];
+  ['Hawaii','hawaii, kauai, oahu, pearl, hickam, schofield, kaneohe, barking sands, shafter, wheeler, helemano, pohakuloa'],['Papua New Guinea','papua, png, lombrum, manus, los negros, port moresby, momote, nadzab'],['Wake','wake'],
+  ['Alaska','alaska, elmendorf, richardson, eielson, wainwright, greely, kodiak, clear space force, anchorage, fairbanks'],['Singapore','singapore, sembawang, changi, paya lebar'],['Thailand','thailand, u-tapao, utapao, sattahip, korat, bangkok'],['Other','']];
  var KEY='corbel_clusters';
- function table(){try{var t=JSON.parse(localStorage.getItem(KEY)||'null');if(t&&t.length) return t;}catch(e){}return DEF.map(function(r){return {name:r[0],match:r[1]};});}
+ // A saved table keeps its rows; default clusters it lacks (added later, such as Wake or Alaska) are put in before "Other".
+ function table(){var t=null;try{t=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}if(!(t&&t.length)) return DEF.map(function(r){return {name:r[0],match:r[1]};});
+  var have={};t.forEach(function(r){have[r.name]=1;});var add=DEF.filter(function(r){return !have[r[0]]&&r[0]!=='Other';}).map(function(r){return {name:r[0],match:r[1]};});
+  if(!add.length) return t;var oi=t.findIndex(function(r){return /^other$/i.test(r.name);});return oi<0?t.concat(add):t.slice(0,oi).concat(add,t.slice(oi));}
  function names(){return table().map(function(r){return r.name;});}
  function save(t){try{localStorage.setItem(KEY,JSON.stringify(t));}catch(e){}}
  function reset(){try{localStorage.removeItem(KEY);}catch(e){}}
@@ -701,16 +705,56 @@ window.CorbelCluster=window.CorbelCluster||(function(){
  // a cluster chosen by hand wins while it is still in the table; a name no longer in the table (an older default such as "Micronesia") falls back to the location
  function pick(chosen,text){var N=names();return chosen&&N.indexOf(chosen)>=0?chosen:of(text);}
  function editorHTML(){var T=table();var e=function(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
-  return '<div class="panel" id="cluEd"><h3 style="margin-top:0">Clusters</h3><p class="small">One table for every tool: ADAM, PAULA, the briefs, VERA, the data call and the chat. A location joins the cluster whose place word appears last in it (usually its country). Rename or merge clusters to match JPMO’s; a cluster chosen by hand on a project or requirement wins.</p><table class="tbl" style="width:100%"><thead><tr><th style="width:22%">Cluster</th><th>Locations or countries in it (comma-separated words)</th><th></th></tr></thead><tbody>'+
-   T.map(function(r,i){return '<tr><td><input data-clun="'+i+'" value="'+e(r.name)+'"></td><td><input data-clum="'+i+'" value="'+e(r.match)+'"></td><td><button class="sm" data-clux="'+i+'">Remove</button></td></tr>';}).join('')+
+  return '<div class="panel" id="cluEd"><h3 style="margin-top:0">Clusters</h3><p class="small">One table for every tool: ADAM, PAULA, the briefs, VERA, the data call and the chat. A location joins the cluster whose place word appears last in it (usually its country). Rename or merge clusters to match JPMO’s; a cluster chosen by hand on a project or requirement wins.</p><table class="tbl" style="width:100%"><thead><tr><th style="width:14%">Region</th><th style="width:20%">Cluster</th><th>Locations or countries in it (comma-separated words)</th><th></th></tr></thead><tbody>'+
+   T.map(function(r,i){var rg=window.CorbelRegion?CorbelRegion.of(r.name):'';return '<tr><td><select data-clur="'+i+'"><option value="">None (shown under All)</option>'+['Micronesia','Pacific','Asia'].map(function(x){return '<option'+(x===rg?' selected':'')+'>'+x+'</option>';}).join('')+'</select></td><td><input data-clun="'+i+'" value="'+e(r.name)+'"></td><td><input data-clum="'+i+'" value="'+e(r.match)+'"></td><td><button class="sm" data-clux="'+i+'">Remove</button></td></tr>';}).join('')+
    '</tbody></table><div class="row"><button class="sm" id="cluAdd">Add a cluster</button><button class="sm" id="cluDef">Restore the defaults</button></div></div>';}
  function bind(root,done){root=root||document;var T=table();var go=function(){save(T);if(done) done();};
   root.querySelectorAll('[data-clun]').forEach(function(el){el.onchange=function(){T[+el.dataset.clun].name=el.value.trim()||T[+el.dataset.clun].name;go();};});
   root.querySelectorAll('[data-clum]').forEach(function(el){el.onchange=function(){T[+el.dataset.clum].match=el.value;go();};});
+  root.querySelectorAll('[data-clur]').forEach(function(el){el.onchange=function(){T[+el.dataset.clur].region=el.value||'none';go();};});
   root.querySelectorAll('[data-clux]').forEach(function(el){el.onclick=function(){T.splice(+el.dataset.clux,1);go();};});
   var a=root.querySelector('#cluAdd');if(a) a.onclick=function(){T.push({name:'New cluster',match:''});go();};
   var d=root.querySelector('#cluDef');if(d) d.onclick=function(){reset();if(done) done();};}
  return {table:table,names:names,save:save,reset:reset,of:of,pick:pick,editorHTML:editorHTML,bind:bind,DEF:DEF};})();
+// Regions: JPMO splits the Indo-Pacific into three regions of clusters (JPMO, Dec 2026). A region set on a cluster row wins; "none" leaves it under All only.
+window.CorbelRegion=window.CorbelRegion||(function(){
+ var DEF={Micronesia:['CNMI','Guam','FSM','Palau'],Pacific:['Australia','Papua New Guinea','Wake','Marshall Islands','Hawaii','Alaska'],Asia:['Philippines','Singapore','Japan','Korea','Thailand']};var NAMES=['Micronesia','Pacific','Asia'];
+ function of(c){var r=CorbelCluster.table().find(function(x){return x.name===c;});if(r&&r.region) return r.region==='none'?'':r.region;for(var k in DEF) if(DEF[k].indexOf(c)>=0) return k;return '';}
+ function clusters(g){return CorbelCluster.names().filter(function(c){return !g||of(c)===g;});}
+ return {names:function(){return NAMES.slice();},of:of,clusters:clusters,DEF:DEF};})();
+// Scope: the region or cluster chosen in the bar at the top of every tool. Every list, filter, picker, map, table, count, total, risk row and brief uses it.
+// Location lists show only locations with a live project, unless "Show all locations here" is on. "All" clears the scope.
+window.CorbelScope=window.CorbelScope||(function(){var KEY='corbel_scope';
+ function get(){try{var s=JSON.parse(localStorage.getItem(KEY)||'null');if(s) return {region:s.region||'',cluster:s.cluster||'',showAll:!!s.showAll};}catch(e){}return {region:'',cluster:'',showAll:false};}
+ function set(s){try{localStorage.setItem(KEY,JSON.stringify({region:s.region||'',cluster:s.cluster||'',showAll:!!s.showAll}));}catch(e){}}
+ function active(){var s=get();return !!(s.region||s.cluster);}
+ function cluOk(c){var s=get();if(s.cluster) return c===s.cluster;if(s.region) return CorbelRegion.of(c)===s.region;return true;}
+ function textOk(t){return cluOk(CorbelCluster.of(t));}
+ function cluOfP(p){var c=(p&&p.core)||p||{};return CorbelCluster.pick((c.posture||{}).cluster,String((c.installation||'')+', '+(c.country||'')));}
+ function projOk(p){return !!p&&cluOk(cluOfP(p));}
+ function nk(x){return String(x||'').trim().toLowerCase().replace(/\s+/g,' ');}
+ // installations of the live projects (PAULA's list; removed records are gone from it)
+ function liveInst(){var L=[];try{var pa=JSON.parse(localStorage.getItem('paula_project')||'null');(pa&&pa.projects||[]).forEach(function(p){if(p&&p.name&&p.installation) L.push(nk(p.installation));});}catch(e){}return L;}
+ // a location is live when a live project sits there; a state-level record ("Yap State, FSM") is live when a live project is in that state
+ function locLive(name,L){L=L||liveInst();var k=nk(name);if(L.indexOf(k)>=0) return true;var m=/^(.+?) state\b/.exec(k);if(m) return L.some(function(i){return i.indexOf(m[1])>=0;});return false;}
+ function locShown(name,L){if(!textOk(name)) return false;var s=get();if(!active()||s.showAll) return true;return locLive(name,L);}
+ function label(){var s=get();return s.cluster?s.cluster+(CorbelRegion.of(s.cluster)?' ('+CorbelRegion.of(s.cluster)+')':''):s.region?s.region+' region':'All';}
+ function e(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+ function barHTML(){var s=get();var R=CorbelRegion.names(),C=CorbelRegion.clusters(s.region);var st='font-size:12.5px;padding:2px 6px;border-radius:5px;width:auto';
+  return '<span style="opacity:.8">Region</span><select id="scR" style="'+st+'"><option value="">All regions</option>'+R.map(function(r){return '<option'+(r===s.region?' selected':'')+'>'+e(r)+'</option>';}).join('')+'</select>'+
+   '<span style="opacity:.8">Cluster</span><select id="scC" style="'+st+'"><option value="">'+(s.region?'All in '+e(s.region):'All clusters')+'</option>'+C.map(function(c){return '<option'+(c===s.cluster?' selected':'')+'>'+e(c)+'</option>';}).join('')+'</select>'+
+   '<label style="display:inline-flex;gap:4px;align-items:center;margin:0"><input type="checkbox" id="scA" style="width:auto"'+(s.showAll?' checked':'')+(active()?'':' disabled')+'>Show all locations here</label>'+
+   '<button id="scX" style="font-size:12.5px;padding:2px 10px">All</button><span style="opacity:.85">Showing: <b>'+e(label())+'</b>'+(active()&&!s.showAll?' – locations with a live project':'')+'</span>';}
+ function go(s){set(s);location.reload();}
+ function mount(){if(document.getElementById('scbar')||!document.body) return;var d=document.createElement('div');d.id='scbar';d.className='noprint';
+  d.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:5px 28px;background:#0E3B47;color:#fff;font:12.5px "Segoe UI",system-ui,sans-serif';
+  d.innerHTML=barHTML();document.body.insertBefore(d,document.body.firstChild);
+  d.querySelector('#scR').onchange=function(ev){go({region:ev.target.value,cluster:'',showAll:false});};
+  d.querySelector('#scC').onchange=function(ev){var c=ev.target.value,s=get();go({region:c?(CorbelRegion.of(c)||s.region):s.region,cluster:c,showAll:false});};
+  d.querySelector('#scA').onchange=function(ev){var s=get();s.showAll=ev.target.checked;go(s);};
+  d.querySelector('#scX').onclick=function(){go({});};}
+ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',mount);else setTimeout(mount,0);
+ return {get:get,set:set,active:active,cluOk:cluOk,textOk:textOk,projOk:projOk,cluOfP:cluOfP,locLive:locLive,locShown:locShown,liveInst:liveInst,label:label,mount:mount};})();
 function clusterOf(r){return CorbelCluster.pick(r&&r.cluster,r&&r.location);}
 function inst(r){return String(r&&r.location||'').split(',')[0].trim()||'the installation';}
 // The US organization that answers for the site: a named installation command where the US runs the base; on a partner or host-nation site, the component's US side, for that place.
@@ -964,9 +1008,17 @@ function locMore(L){const e=esc;let h='';if(L.risk&&L.risk.text) h+='<div class=
  if(L.size&&L.size.length) h+=det('Program size: brief and budget books',L.size.map(x=>e(x.what)+': brief '+e(x.brief)+'; books '+e(x.books)).join('<br>')+(L.size_note?'<br><i>'+e(L.size_note)+'</i>':''));
  if(L.facilities&&L.facilities.length) h+=det('Facilities on this site with no project number ('+L.facilities.length+')',ul(L.facilities)+(L.fac_note?'<i>'+e(L.fac_note)+'</i>':''));
  if(L.land) h+=det('Land and defense site',e(L.land));
- if(L.events&&L.events.length) h+=det('Events ('+L.events.length+')',L.events.map(x=>e(x.date)+' – '+e(x.text)+' <span style="color:'+(/^reported/.test(x.status)?'#8a6100':'#006300')+'">['+e(x.status)+']</span> <span style="color:#666">'+e(x.src)+'</span>').join('<br>'));
+ if(L.events&&L.events.length) h+=det('Events ('+L.events.length+')',L.events.map(x=>e(x.date)+' – '+e(x.text)+' <span style="color:'+(/^reported/.test(x.status)?'#8a6100':'#006300')+'">['+e(x.status)+']</span> <span style="color:#666">'+(x.url?'<a href="'+e(x.url)+'" target="_blank" rel="noopener">'+e(x.src)+'</a>':e(x.src))+'</span>').join('<br>'));
  if(L.laws&&L.laws.length) h+=det('Laws and bills',ul(L.laws));
  if(L.approvals&&L.approvals.length) h+=det('Agreements and approvals still needed',ul(L.approvals));
+ if(L.flags&&L.flags.length) h+='<div class="small" style="color:#9b2c2c;margin-top:4px">'+L.flags.map(x=>'<b>Flag:</b> '+e(x.text)+'<br><span style="color:#666">'+e(x.src)+'</span>').join('<br>')+'</div>';
+ if(L.dd1390&&L.dd1390.length) h+=det('DD 1390 pages ('+L.dd1390.length+')','<table class="ptable"><thead><tr><th>Book, page, date</th><th>Personnel</th><th>Inventory</th><th>Not yet in inventory</th><th>Requested</th><th>Following program</th><th>Next three years</th><th>Grand total</th><th>Future projects</th></tr></thead><tbody>'+L.dd1390.map(x=>'<tr><td>'+e(x.book)+' p.'+e(x.page)+'<div>'+e(x.date)+'</div><div>'+e(x.title)+'</div></td><td>'+e(x.personnel)+'</td><td>'+e(x.inventory)+'</td><td>'+e(x.not_yet)+'</td><td>'+e(x.requested)+'<div>'+e(x.requested_projects)+'</div></td><td>'+e(x.following)+'</td><td>'+e(x.next3)+'</td><td>'+e(x.grand)+'</td><td>'+e(x.future)+'<div><i>Mission:</i> '+e(x.mission)+'</div></td></tr>').join('')+'</tbody></table>'+(L.dd1390_change?'<b>Change from book to book</b>'+ul(L.dd1390_change):''));
+ if(L.dd1390_note) h+=det('DD 1390s',e(L.dd1390_note));
+ if(L.utility&&L.utility.length) h+=det('Utilities (EIS App. G)',ul(L.utility));
+ if(L.eis_docs&&L.eis_docs.length) h+=det('EIS documents ('+L.eis_docs.length+')',ul(L.eis_docs));
+ if(L.notices&&L.notices.length) h+=det('SAM.gov notices ('+L.notices.length+')',L.notices.map(n=>'<a href="'+e(n.url)+'" target="_blank" rel="noopener">'+e(n.number)+'</a> '+e(n.type)+', '+e(n.posted)+' (due '+e(n.due)+'): '+e(n.text)).join('<br>'));
+ if(L.orders&&L.orders.length) h+=det('Orders on this record ('+L.orders.length+')',L.orders.map(o=>'<a href="'+e(o.url)+'" target="_blank" rel="noopener">'+e(o.piid)+'</a> '+e(o.contractor)+', $'+Math.round(o.obligated).toLocaleString('en-US')+' obligated, contract end (USAspending) '+e(o.pop_end)+', '+o.mods+' modifications: '+e(o.text)).join('<br>'));
+ if(L.reprogramming) h+=det('Reprogramming (DD 1414 and 1415)',e(L.reprogramming));
  if(L.navy_numbers&&L.navy_numbers.length) h+=det('Navy project numbers (not projects) ('+L.navy_numbers.length+')',ul(L.navy_numbers)+(L.navy_orders?ul(L.navy_orders):'')+(L.navy_note?'<i>'+e(L.navy_note)+'</i>':''));
  if(L.unassigned&&L.unassigned.length) h+=det('Unassigned scope ('+L.unassigned.length+')',ul(L.unassigned));
  if(L.absorbed&&L.absorbed.length) h+=det('Absorbed records ('+L.absorbed.length+')',L.absorbed.map(x=>'<b>'+e(x.number)+' '+e(x.name)+'</b>: '+e(x.status)+'<br>'+e(x.link)+'<br><span style="color:#666">'+e(x.order)+'</span>').join('<br><br>'));
@@ -981,9 +1033,10 @@ const LEAD_SVC=['Army','Navy','Air Force','Marine Corps','Space Force','Defense 
 function clusterDefault(loc){return CorbelCluster.of(loc);}
 const CLU=r=>CorbelCluster.pick(r.cluster,r.location);
 // Every location in a cluster: those with requirements and the location records with none yet.
-function cluLocs(c){const D=window.CorbelDates;if(!D) return [];const M=new Map();A.reqs.filter(r=>CLU(r)===c&&String(r.location||'').trim()).forEach(r=>{const k=D.locKey(r.location);const x=M.get(k)||{name:r.location,n:0};x.n++;M.set(k,x);});
+function cluLocs(c){return cluLocs0(c).filter(x=>!window.CorbelScope||CorbelScope.locShown(x.name));}
+function cluLocs0(c){const D=window.CorbelDates;if(!D) return [];const M=new Map();A.reqs.filter(r=>CLU(r)===c&&String(r.location||'').trim()).forEach(r=>{const k=D.locKey(r.location);const x=M.get(k)||{name:r.location,n:0};x.n++;M.set(k,x);});
  Object.entries(A.locs||{}).forEach(([k,L])=>{if(L&&L.name&&CorbelCluster.of(L.name)===c&&!M.has(k)) M.set(k,{name:L.name,n:0,note:L.note||''});});return [...M.values()].sort((a,b)=>a.name.localeCompare(b.name));}
-let FCLU='';document.addEventListener('change',e=>{if(e.target&&e.target.id==='fCluA'){FCLU=e.target.value;vAln();}});
+const SREQ=()=>A.reqs.filter(r=>!window.CorbelScope||CorbelScope.cluOk(CLU(r)));let FCLU='';document.addEventListener('change',e=>{if(e.target&&e.target.id==='fCluA'){FCLU=e.target.value;vAln();}});
 const COMPONENTS=['PACFLT','PACAF','USARPAC','MARFORPAC','SOCPAC','Other'];
 const CONSQ=[['severe','Severe – the mission cannot be performed'],['major','Major – the mission is degraded'],['moderate','Moderate – a workaround at a cost'],['minor','Minor – little effect']];
 const N0=v=>{const n=parseInt(v,10);return n>0?n:0;};
@@ -1008,7 +1061,7 @@ function log(w,d){A.log.push({at:new Date().toISOString(),what:w,detail:d||''});
 function projects(){let pa=null,st=null;try{pa=JSON.parse(localStorage.getItem('paula_project')||'null');}catch(e){}try{st=JSON.parse(localStorage.getItem('milcon_store')||'null');}catch(e){}
  const L=(pa&&pa.projects||[]).filter(p=>p.name).map(p=>{const r=st&&st.projects&&st.projects[p.id];return {...p,need_date:(r&&r.core&&r.core.need_date)||p.need_date,_src:'PAULA'};});
  Object.values(st&&st.projects||{}).forEach(r=>{const c=r.core||{};if(!c.name||L.some(p=>p.id===r.id)) return;L.push({id:r.id,name:c.name,installation:c.installation,service:c.service,fy:c.fy,number:c.number,posture:c.posture,forecast_finish:c.forecast_finish,forecast_prec:c.forecast_prec,baseline_finish:c.baseline_finish,award:c.award,programmed:c.programmed,authorized:c.authorized,need_date:c.need_date,_src:'Shared record'});});
- return L;}
+ return window.CorbelScope?L.filter(p=>CorbelScope.projOk(p)):L;}
 // When a project will deliver: one rule for every tool (CorbelDates.projFinish) – actual, projection, forecast, baseline, then an estimate from its fiscal year (an assumption, set in Data and settings).
 function pDate(p){const D=window.CorbelDates&&CorbelDates.projFinish(p);if(!D) return null;const r={ym:D.date.slice(0,7),date:D.date,flag:D.flag||'',how:D.kind==='actual'?'Completed '+CorbelDates.fd(D.date)+' ('+D.src+')':D.src,est:!!D.est,done:D.kind==='actual',kind:D.kind,yr:!!D.yr};r.iss=CorbelDates.check(p);return r;}
 function pDate0(p){if(p.seq&&p.seq.slip>0&&/^\d{4}-\d{2}/.test(p.seq.finish||'')) return {ym:p.seq.finish.slice(0,7),how:'PAULA projected completion, '+Math.round(p.seq.slip/30.4)+' months past its forecast: '+p.seq.chain,est:false};
@@ -1043,7 +1096,7 @@ function suggest(r,P){const loc=locate(r.location);const have=new Set((r.links||
   return {p,why,sc,ov:ov.length,same,tag};}).filter(x=>x.ov||x.tag).sort((a,b)=>b.sc-a.sc).slice(0,5);}
 // ---------- screens ----------
 const VIEWS=[['req','Requirements'],['aln','Alignment'],['prj','Projects'],['rep','Reports'],['data','Data and settings']];
-function renderSteps(){const nav=$('#steps');const PS=projects();const late=A.reqs.filter(r=>['late','blocked'].includes(rdOverall(r,evalReq(r,PS),PS).st)).length;
+function renderSteps(){const nav=$('#steps');const PS=projects();const late=SREQ().filter(r=>['late','blocked'].includes(rdOverall(r,evalReq(r,PS),PS).st)).length;
  nav.innerHTML=VIEWS.map(([k,t],i)=>'<button data-v="'+k+'" class="'+(VIEW===k?'on':'')+'"><span class="n">'+(i+1)+'</span>'+t+'<span class="c">'+(k==='req'?A.reqs.length||'':k==='aln'&&late?late+' late':'')+'</span></button>').join('')+'<div class="gate">'+A.reqs.length+' requirement'+(A.reqs.length===1?'':'s')+'<br>Unclassified, publicly released requirements only.</div>';
  nav.querySelectorAll('button').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render();window.scrollTo(0,0);});}
 function render(){renderSteps();({req:vReq,aln:vAln,prj:vPrj,rep:vRep,data:vData})[VIEW]();}
@@ -1052,9 +1105,9 @@ function vReq(){const v=$('#view');const P=projects();
  v.innerHTML='<div class="panel"><div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">Posture requirements</h2><div><button id="bRead">Read a posture document</button> <button class="go" id="bAdd">Add requirement</button></div></div>'+
   '<p class="lead">A requirement is a capability the force needs at a place by a date, from a publicly released source. Link the projects that deliver it; the latest required project sets the capability date. Record nothing classified or controlled here.</p>'+
   (P.length?'':'<p class="samp">No projects found in this browser. Add projects in PAULA first, or switch to the Test portfolio on the Corbel home page.</p>')+'<div id="rdBox"></div>'+
-  (A.reqs.length>1&&new Set(A.reqs.map(CLU).filter(Boolean)).size>1?'<div class="row"><label class="f" style="margin:0">Cluster</label><select id="fClu" style="width:auto"><option value="">All clusters</option>'+CLUSTERS.filter(c=>A.reqs.some(r=>CLU(r)===c)||cluLocs(c).length).map(c=>'<option'+(FCLU===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>':'')+
+  (SREQ().length>1&&new Set(SREQ().map(CLU).filter(Boolean)).size>1?'<div class="row"><label class="f" style="margin:0">Cluster</label><select id="fClu" style="width:auto"><option value="">All clusters</option>'+CLUSTERS.filter(c=>(!window.CorbelScope||CorbelScope.cluOk(c))&&(A.reqs.some(r=>CLU(r)===c)||cluLocs(c).length)).map(c=>'<option'+(FCLU===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>':'')+
   (FCLU?(()=>{const L=cluLocs(FCLU);return L.length?'<p class="small" id="cluLocs">Locations in '+esc(FCLU)+': '+L.map(x=>esc(x.name)+(x.n?' ('+x.n+' requirement'+(x.n>1?'s':'')+')':' (no requirement yet'+(x.note?' – '+esc(x.note.split(/[.;]/)[0])+')':')'))).join('; ')+'</p>':'';})():'')+
-  (A.reqs.length?A.reqs.filter(r=>!FCLU||CLU(r)===FCLU).map(r=>reqCard(r,P)).join(''):'<p class="small">No requirements yet. Add one, or read a posture document and pick from what it finds.</p>')+'</div>';
+  (SREQ().length?SREQ().filter(r=>!FCLU||CLU(r)===FCLU).map(r=>reqCard(r,P)).join(''):'<p class="small">No requirements yet. Add one, or read a posture document and pick from what it finds.</p>')+'</div>';
  $('#bAdd').onclick=()=>{const r={id:uid(),name:'',location:'',component:'',program:'',need:'',tier:'high',effect:'',source:'',links:[]};A.reqs.unshift(r);OPEN=r.id;log('Requirement added');save();vReq();setTimeout(()=>{const e=document.querySelector('[data-rf="'+r.id+'|name"]');if(e) e.focus();},50);};
  $('#bRead').onclick=readBox;if($('#fClu')) $('#fClu').onchange=e=>{FCLU=e.target.value;vReq();};bindReq(P);}
 // ---------- capacity: how much of the capability exists by the need date (CorbelDates.capacity, shared with PAULA and the briefs) ----------
@@ -1210,10 +1263,10 @@ function recovery(r,e){if(!e||!e.bind||!(e.gap>0)) return [];const b=e.bind.l.p,
  return O;}
 function recoveryHTML(E){const L=E.filter(x=>x.e.st==='late'||x.e.st==='risk');if(!L.length) return '';
  return '<div class="panel"><h3 style="margin-top:0">Recovery options</h3><p class="lead">Three standard levers for each late or at-risk capability, with what each needs and from whom. A lever shows a date only where Corbel can work one out from the record.</p>'+L.map(({r,e})=>'<div class="card2" style="margin-bottom:10px"><b>'+esc(r.name)+'</b> <span class="small">needed '+fm(r.need)+', delivered '+(e.est?'est. '+fm(e.cap)+'*':fm(e.cap))+' (+'+e.gap+' mo), set by '+esc(e.bind.l.p.name)+'</span><table class="ptable" style="margin-top:6px"><thead><tr><th>Lever</th><th>What</th><th>What it buys</th><th>Needs, from whom</th></tr></thead><tbody>'+recovery(r,e).map(o=>'<tr><td><b>'+esc(o.lever)+'</b></td><td class="small">'+esc(o.what)+'</td><td class="small">'+esc(o.buys)+'</td><td class="small">'+esc(o.needs)+'</td></tr>').join('')+'</tbody></table></div>').join('')+'</div>';}
-function vAln(){const v=$('#view');const P=projects();const E=A.reqs.filter(r=>!FCLU||CLU(r)===FCLU).map(r=>({r,e:evalReq(r,P)}));const c=k=>E.filter(x=>x.e.st===k).length;
+function vAln(){const v=$('#view');const P=projects();const E=SREQ().filter(r=>!FCLU||CLU(r)===FCLU).map(r=>({r,e:evalReq(r,P)}));const c=k=>E.filter(x=>x.e.st===k).length;
  const order={late:0,risk:1,unk:2,noneed:2,none:3,ok:4};E.sort((a,b)=>order[a.e.st]-order[b.e.st]||(b.e.gap||0)-(a.e.gap||0));
  v.innerHTML='<div class="panel"><h2>Alignment</h2><p class="lead">Each requirement’s need date against the date its projects deliver. The capability date is the latest required project’s completion; that project is binding. Late means any day past the need date; at risk means less than '+(A.t.margin!=null&&A.t.margin!==''?N(A.t.margin):3)+' months to spare. This page compares construction with the need date; the requirement cards add the infrastructure and capability dates.</p>'+
-  (new Set(A.reqs.map(CLU).filter(Boolean)).size>1?'<div class="row"><label class="f" style="margin:0">Cluster</label><select id="fCluA" style="width:auto"><option value="">All clusters</option>'+CLUSTERS.filter(c=>A.reqs.some(r=>CLU(r)===c)).map(c=>'<option'+(FCLU===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>':'')+
+  (new Set(SREQ().map(CLU).filter(Boolean)).size>1?'<div class="row"><label class="f" style="margin:0">Cluster</label><select id="fCluA" style="width:auto"><option value="">All clusters</option>'+CLUSTERS.filter(c=>(!window.CorbelScope||CorbelScope.cluOk(c))&&A.reqs.some(r=>CLU(r)===c)).map(c=>'<option'+(FCLU===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>':'')+
   tiles([['Requirements',String(E.length)],['On track',String(c('ok'))],['At risk',String(c('risk'))],['Late',String(c('late'))],['No project or no date',String(c('none')+c('unk')+c('noneed'))]])+
   (E.length?'<div class="card2">'+timeline(E)+'<div class="leg"><span><i style="background:#1F5566;transform:rotate(45deg);width:9px;height:9px"></i>Needed by</span><span><i style="background:#0ca30c;border-radius:50%"></i>Capability, on time</span><span><i style="background:#d03b3b;border-radius:50%"></i>Capability, late</span><span><i style="background:#fab219;border-radius:50%"></i>At risk</span><span><i class="ln" style="background:#d03b3b"></i>Gap</span></div></div>':'<p class="small">Add requirements first.</p>')+'</div>'+
   (E.length?'<div class="panel"><h3 style="margin-top:0">What sets each date</h3><table class="ptable"><thead><tr><th>Requirement</th><th>Needed</th><th>Capability</th><th>Gap</th><th>Binding project</th><th>Status</th></tr></thead><tbody>'+
@@ -1237,7 +1290,7 @@ function vPrj(){const v=$('#view');const P=projects();const rows=P.map(p=>({p,m:
 // ---------- reports ----------
 function kTiles(T){const w=Math.floor(100/T.length);return '<table width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:10pt 0 4pt"><tr>'+T.map(([l,v,c],i)=>'<td width="'+w+'%" bgcolor="'+CD.tint+'" style="background:'+CD.tint+';border:0.75pt solid '+CD.rule+';padding:7pt 9pt">'+cdP(esc(l).toUpperCase(),'margin:0;font-size:7pt;letter-spacing:1.5pt;color:'+CD.mute)+cdP(v,'margin:2pt 0 0;font-size:17pt;color:'+(c||CD.navy))+'</td>'+(i<T.length-1?'<td width="6" style="width:5pt">&nbsp;</td>':'')).join('')+'</tr></table>';}
 function dl(name,data,type){if(window.CorbelDeTool&&/\.(doc|csv|txt|html?)$/i.test(name)) data=CorbelDeTool(data);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),300);}
-function paper(){const P=projects();const E=A.reqs.map(r=>({r,e:evalReq(r,P)}));const c=k=>E.filter(x=>x.e.st===k);const late=c('late').sort((a,b)=>b.e.gap-a.e.gap),risk=c('risk');
+function paper(){const P=projects();const E=SREQ().map(r=>({r,e:evalReq(r,P)}));const c=k=>E.filter(x=>x.e.st===k);const late=c('late').sort((a,b)=>b.e.gap-a.e.gap),risk=c('risk');
  let b=cdBand('Decision paper','Posture Alignment',fdt()+(A.me?'  ·  '+A.me:''));
  b+=kTiles([['Requirements',String(E.length)],['On track',String(c('ok').length)],['At risk',String(risk.length)],['Late',String(late.length),late.length?'#9B2C2C':null],['No project or date',String(c('none').length+c('unk').length+c('noneed').length)]]);
  const bind=[...new Set(late.concat(risk).map(x=>x.e.bind.l.p.name))];
@@ -1245,14 +1298,14 @@ function paper(){const P=projects();const E=A.reqs.map(r=>({r,e:evalReq(r,P)}));
  b+=cdH('Requirements and their binding projects')+cdTable(['Requirement','Priority','Needed','Capability','Gap','Binding project','Status'],E.map(({r,e})=>[esc(r.name)+(r.location?'<br><span style="font-size:8pt;color:'+CD.mute+'">'+esc(r.location)+'</span>':''),TIER(r.tier)[1],fm(r.need),e.cap?(e.est?'est. '+fm(e.cap)+'*':fm(e.cap)):'–',e.gap==null?'–':(e.gap>0?'+':'')+e.gap+' mo',e.bind?esc(e.bind.l.p.name):'–',ST[e.st][0]]));
  if(late.length||risk.length){b+=cdH('Recovery options')+cdP('Three standard levers for each late or at-risk capability. A lever shows a date only where it can be worked out from the record; otherwise it names who has to supply one.');late.concat(risk).forEach(({r,e})=>{b+=cdP('<b>'+esc(r.name)+'</b> – needed '+fm(r.need)+', delivered '+(e.est?'est. '+fm(e.cap)+'*':fm(e.cap))+' (+'+e.gap+' months), set by '+esc(e.bind.l.p.name)+'. '+esc(e.bind.d.how)+'.','margin:8pt 0 2pt')+cdTable(['Lever','What','What it buys','Needs, from whom'],recovery(r,e).map(o=>[esc(o.lever),esc(o.what),esc(o.buys),esc(o.needs)]));});}
  const un=P.filter(p=>!missionFor(p.id));if(un.length) b+=cdH('Projects not linked to a requirement')+cdP('PAULA leaves the mission score open for these until a reviewer scores them or links them here: '+un.slice(0,30).map(p=>esc(p.name)).join(', ')+(un.length>30?' and '+(un.length-30)+' more':'')+'.');
- const src=[...new Set(A.reqs.map(r=>r.source).filter(Boolean))];if(src.length) b+=cdH('Sources')+cdP(src.map(esc).join('<br>'),'font-size:9pt');
+ const src=[...new Set(SREQ().map(r=>r.source).filter(Boolean))];if(src.length) b+=cdH('Sources')+cdP(src.map(esc).join('<br>'),'font-size:9pt');
  b+=cdH('Method')+cdP('A requirement is a capability needed at a place by a date, from a publicly released source. Its capability date is the latest completion among the projects marked required; that project is binding. '+CorbelDates.ruleText()+' The mission score used in the portfolio ranking is the priority of the highest requirement a project serves.');
  if(E.some(({e})=>e.est)) b+=cdP('<span style="font-size:8pt">* est. – an assumed date, not a plan or forecast. '+esc(CorbelDates.ruleText())+'</span>');
  b+=cdFoot(''+fdt()+'  ·  Advisory analysis; the component commands and the Services own the requirements.');
  return cdDoc('Posture Alignment',[b]);}
 function fdt(){return new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});}
 function book(){const P=projects();return [{name:'Requirements',rows:[['Requirement','Location','Component','Posture program','Priority','Needed by','Capability date','Gap (months)','Status','Binding project','Basis for the date','Effect','Source']].concat(A.reqs.map(r=>{const e=evalReq(r,P);return [r.name,r.location,r.component,r.program,TIER(r.tier)[1],r.need,e.cap||'',e.gap==null?'':e.gap,ST[e.st][0],e.bind?e.bind.l.p.name:'',e.bind?e.bind.d.how:'',r.effect,r.source];}))},
- {name:'Links',rows:[['Requirement','Project','Role','Installation','FY','Delivers','Basis','Binding']].concat(A.reqs.flatMap(r=>{const e=evalReq(r,P);return e.L.map(l=>{const d=pDate(l.p);return [r.name,l.p.name,l.role==='supports'?'Supports':'Required',l.p.installation||'',l.p.fy||'',d?(d.est?'est. '+d.ym:d.ym):'',d?d.how:'No date',e.bind&&e.bind.l.pid===l.pid?'Yes':''];});}))},
+ {name:'Links',rows:[['Requirement','Project','Role','Installation','FY','Delivers','Basis','Binding']].concat(SREQ().flatMap(r=>{const e=evalReq(r,P);return e.L.map(l=>{const d=pDate(l.p);return [r.name,l.p.name,l.role==='supports'?'Supports':'Required',l.p.installation||'',l.p.fy||'',d?(d.est?'est. '+d.ym:d.ym):'',d?d.how:'No date',e.bind&&e.bind.l.pid===l.pid?'Yes':''];});}))},
  {name:'Mission scores',rows:[['Project','Installation','FY','Mission score for PAULA','Reason']].concat(P.map(p=>{const m=missionFor(p.id);return [p.name,p.installation||'',p.fy||'',m?m.v:'',m?m.why.replace(/^ADAM: /,''):'Not linked'];}))}];}
 function vRep(){const v=$('#view');v.innerHTML='<div class="panel"><h2>Reports</h2><div class="outs">'+
  '<div class="card"><h4>Posture alignment paper</h4><p>Word, in the Corbel look: which requirements are late, the binding project behind each, and what would recover them.</p><button class="sm go" id="oDoc">Download Word</button></div>'+
@@ -1269,7 +1322,7 @@ function vRep(){const v=$('#view');v.innerHTML='<div class="panel"><h2>Reports</
 // ---------- readiness data call: one Word file per owner, holding only that owner's open questions ----------
 // Open means Unknown or No. The owner is the one typed on the answer, else the library's usual owner.
 function rdOpen(){const P=projects();const now=today().slice(0,7);const out=[];
- A.reqs.forEach(r=>{const e=evalReq(r,P);const M=rdM(r,P);rdQs(r).forEach(q=>{const a=rdA(r,q.id);const st=a.st||'unk';if(st==='yes'||st==='na') return;const ab=rdAskBy(r,q,M);const cf=rdConfirm(q,M);const os=String(rdOwn(r,q,P)).split(/\s*;\s*/).filter(Boolean);os.forEach((own,k)=>out.push({r,e,q,a,st,own,also:os.filter(o=>o!==own),dup:k>0,ab,cf,od:!cf&&!!(ab&&ab<=now),pu:cf&&st!=='no'}));});});return out;}
+ SREQ().forEach(r=>{const e=evalReq(r,P);const M=rdM(r,P);rdQs(r).forEach(q=>{const a=rdA(r,q.id);const st=a.st||'unk';if(st==='yes'||st==='na') return;const ab=rdAskBy(r,q,M);const cf=rdConfirm(q,M);const os=String(rdOwn(r,q,P)).split(/\s*;\s*/).filter(Boolean);os.forEach((own,k)=>out.push({r,e,q,a,st,own,also:os.filter(o=>o!==own),dup:k>0,ab,cf,od:!cf&&!!(ab&&ab<=now),pu:cf&&st!=='no'}));});});return out;}
 function rdOwners(){const M={};rdOpen().forEach(x=>{const m=M[x.own]=M[x.own]||{own:x.own,n:0,od:0,pu:0,sh:0,caps:new Set()};if(x.dup){m.sh++;}else{m.n++;if(x.od) m.od++;if(x.pu) m.pu++;}m.caps.add(x.r.id);});return Object.values(M).sort((a,b)=>b.n-a.n||a.own.localeCompare(b.own));}
 function rdCall(owner){const O=rdOwners().filter(o=>!owner||o.own===owner);const I=rdOpen();
  const pages=O.map(o=>{const L=I.filter(x=>x.own===o.own).sort((a,b)=>(a.ab||'9999').localeCompare(b.ab||'9999')||String(a.r.name).localeCompare(String(b.r.name))||a.q.id.localeCompare(b.q.id));
@@ -1289,14 +1342,14 @@ function rdCall(owner){const O=rdOwners().filter(o=>!owner||o.own===owner);const
   b+=cdFoot(fdt()+'  ·  Advisory request for information. The owning offices hold the decisions; nothing here directs any action.');return b;});
  return cdDoc('Capability readiness data call',pages.length?pages:[cdBand('Data call','Capability readiness questions',fdt())+cdP('No open questions.')]);}
 // Who answers each kind of readiness question, by cluster: worked out from each requirement's component, Lead Service and location; type a name to override it once for the cluster.
-function ownerTableHTML(){const CL=[...new Set(A.reqs.map(r=>CorbelReady.clusterOf(r)))].sort();if(!CL.length) return '';const R=CorbelReady.ROLES;
+function ownerTableHTML(){const CL=[...new Set(SREQ().map(r=>CorbelReady.clusterOf(r)))].sort();if(!CL.length) return '';const R=CorbelReady.ROLES;
  return '<h3 style="margin:18px 0 4px">Who answers the readiness questions</h3><p class="small">One named organization for each kind of question, by cluster. The grey name is worked out from the requirement (its component, Lead Service and location); type over it to set your own. A name typed on a single answer still wins.</p><div style="overflow-x:auto"><table class="ptable"><thead><tr><th>Kind of question</th>'+CL.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+
   Object.keys(R).map(ro=>'<tr><td><b>'+esc(R[ro])+'</b></td>'+CL.map(c=>{const r0=A.reqs.find(r=>CorbelReady.clusterOf(r)===c);const v=((A.owners||{})[c]||{})[ro]||'';return '<td><input data-ow="'+esc(c)+'|'+ro+'" value="'+esc(v)+'" placeholder="'+esc((()=>{const P=projects();const l=(r0.links||[]).find(l=>l.role!=='supports');const s=l?(P.find(x=>x.id===l.pid)||{}).service:'';return CorbelReady.ownerDefault(r0,ro,s);})())+'" style="min-width:170px"></td>';}).join('')+'</tr>').join('')+'</tbody></table></div>';}
 // ---------- locations: JADP status, type and construction agent, one record per location ----------
 const AGENTS=['NAVFAC Pacific','USACE Pacific Ocean Division'];
-function locTableHTML(){const D=window.CorbelDates;if(!D) return '';const ks=[...new Map(A.reqs.filter(r=>String(r.location||'').trim()).map(r=>[D.locKey(r.location),r.location]).concat(Object.entries(A.locs||{}).filter(([k,L])=>L&&L.name).map(([k,L])=>[k,L.name]))).entries()].sort((a,b)=>CLU({location:a[1]}).localeCompare(CLU({location:b[1]}))||a[1].localeCompare(b[1]));if(!ks.length) return '';
+function locTableHTML(){const D=window.CorbelDates;if(!D) return '';const ks0=[...new Map(A.reqs.filter(r=>String(r.location||'').trim()).map(r=>[D.locKey(r.location),r.location]).concat(Object.entries(A.locs||{}).filter(([k,L])=>L&&L.name).map(([k,L])=>[k,L.name]))).entries()].sort((a,b)=>CLU({location:a[1]}).localeCompare(CLU({location:b[1]}))||a[1].localeCompare(b[1]));const LV=window.CorbelScope?CorbelScope.liveInst():[];const PJ=projects();const LK=new Set(A.reqs.filter(r=>(r.links||[]).some(l=>PJ.some(p=>p.id===l.pid))).map(r=>D.locKey(r.location)));const pi=(()=>{let pa=null;try{pa=JSON.parse(localStorage.getItem('paula_project')||'null');}catch(e){}return ((pa&&pa.projects)||[]).filter(p=>p.name&&p.installation).map(p=>[D.locKey(p.installation),p.installation]);})();const have=new Set(ks0.map(x=>x[0]));pi.forEach(x=>{if(!have.has(x[0])){have.add(x[0]);ks0.push(x);}});ks0.sort((a,b)=>CLU({location:a[1]}).localeCompare(CLU({location:b[1]}))||a[1].localeCompare(b[1]));const ks=ks0.filter(([k,n])=>!window.CorbelScope||(CorbelScope.textOk(n)&&(!CorbelScope.active()||CorbelScope.get().showAll||LK.has(k)||CorbelScope.locLive(n,LV))));if(!ks.length) return window.CorbelScope&&CorbelScope.active()?'<h3 style="margin:18px 0 4px">Locations</h3><p class="small">No location in '+esc(CorbelScope.label())+(CorbelScope.get().showAll?'':' has a live project')+'.</p>':'';
  const o=(L,v)=>L.map(([k,n])=>'<option value="'+k+'"'+(k===v?' selected':'')+'>'+esc(n)+'</option>').join('');
- return '<h3 style="margin:18px 0 4px">Locations</h3><p class="small">One record per location; every requirement there inherits it. A completed joint area development plan (JADP) answers B-J1 Yes for every requirement at the location. The type decides who owns the land-agreement (B-Y1) and environmental (B-Y2) questions. Use public or fictional values on this site.</p><div style="overflow-x:auto"><table class="ptable"><thead><tr><th>Location</th><th>Type</th><th>JADP</th><th>JADP complete (actual or expected)</th><th>Lead construction agent</th><th>Source</th><th>Requirements</th></tr></thead><tbody>'+
+ return '<h3 style="margin:18px 0 4px">Locations</h3>'+(window.CorbelScope&&CorbelScope.active()?'<p class="small" id="locScope"><b>'+ks.length+' location'+(ks.length>1?'s':'')+' in '+esc(CorbelScope.label())+'</b>'+(CorbelScope.get().showAll?' (all locations here)':' with a live project – turn on “Show all locations here” in the bar for the rest')+'.</p>':'')+'<p class="small">One record per location; every requirement there inherits it. A completed joint area development plan (JADP) answers B-J1 Yes for every requirement at the location. The type decides who owns the land-agreement (B-Y1) and environmental (B-Y2) questions. Use public or fictional values on this site.</p><div style="overflow-x:auto"><table class="ptable" id="locT"><thead><tr><th>Location</th><th>Type</th><th>JADP</th><th>JADP complete (actual or expected)</th><th>Lead construction agent</th><th>Source</th><th>Requirements</th></tr></thead><tbody>'+
   ks.map(([k,n])=>{const L=D.loc(n,A);const c=A.reqs.filter(r=>D.locKey(r.location)===k).length;return '<tr><td><b>'+esc(n)+'</b><div class="small">Cluster: '+esc(CLU({location:n}))+'</div>'+(L.note?'<div class="small">'+esc(L.note)+'</div>':'')+locMore((A.locs||{})[k]||{})+'</td><td><select data-loc="'+esc(k)+'|type">'+o(D.LTYPES,L.type)+'</select>'+(L.typeSet?'':'<div class="small">from the name</div>')+'</td><td><select data-loc="'+esc(k)+'|jadp"><option value="">Not recorded</option>'+o(D.JADPS,L.jadp)+'</select></td><td><input type="month" data-loc="'+esc(k)+'|jadpDate" value="'+esc(String(L.jadpDate||'').slice(0,7))+'"></td><td><select data-loc="'+esc(k)+'|agent"><option value="">Default for the Lead Service</option>'+AGENTS.map(a=>'<option'+(a===L.agent?' selected':'')+'>'+esc(a)+'</option>').join('')+'</select></td><td><input data-loc="'+esc(k)+'|src" value="'+esc(L.src)+'" placeholder="Where the status comes from" style="min-width:160px"></td><td>'+c+'</td></tr>';}).join('')+
   '</tbody></table></div><div style="margin-top:8px;max-width:420px"><label class="f">Long-pole lead time for host-nation and Freely Associated State agreements (months; blank uses the longest in the question library)</label><input type="number" min="0" max="120" id="tLP" value="'+esc(A.t.longPole??'')+'"></div>';}
 function bindLocs(){document.querySelectorAll('[data-loc]').forEach(el=>el.onchange=()=>{const i=el.dataset.loc.lastIndexOf('|'),k=el.dataset.loc.slice(0,i),f=el.dataset.loc.slice(i+1);A.locs=A.locs||{};const L=A.locs[k]=A.locs[k]||{};const v=el.value.trim();if(v) L[f]=v;else delete L[f];if(!Object.keys(L).length) delete A.locs[k];log('Location set',k+' – '+f+': '+(v||'cleared'));try{localStorage.setItem('adam_portfolio',JSON.stringify(A));}catch(e){}save();vData();});
@@ -1876,7 +1929,7 @@ var EXT={gpa:'Guam Power Authority capacity',gwa:'Guam Waterworks capacity',env:
 var DEPT={utility:'needs utilities from',site:'needs its site prepared by',swing:'needs swing space from',finish:"can't start until it finishes:",other:'starts after'};
 var PHASE=['','Requirement','Planning','Programming','Budget','Design','Award','Construction','Close-out'];
 function projects(){var pa=ld('paula_project'),st=ld('milcon_store');var L=((pa&&pa.projects)||[]).filter(function(p){return p.name;}).map(function(p){var r=st&&st.projects&&st.projects[p.id];var o={};for(var k in p) o[k]=p[k];o.need_date=(r&&r.core&&r.core.need_date)||p.need_date;return o;});
- Object.keys((st&&st.projects)||{}).forEach(function(id){var r=st.projects[id],c=r.core||{};if(!c.name||L.some(function(p){return p.id===id;})) return;var o={id:id};for(var k in c) o[k]=c[k];L.push(o);});return L;}
+ Object.keys((st&&st.projects)||{}).forEach(function(id){var r=st.projects[id],c=r.core||{};if(!c.name||L.some(function(p){return p.id===id;})) return;var o={id:id};for(var k in c) o[k]=c[k];L.push(o);});return window.CorbelScope?L.filter(function(p){return CorbelScope.projOk(p);}):L;}
 // The facts pack: everything the answer may use, already computed and formatted.
 function facts(){var P=projects(),byId=function(id){return P.find(function(p){return p.id===id;});};var ad=ld('adam_portfolio')||{reqs:[]},ve=ld('vera_assess');var now=new Date().toLocaleDateString('en-CA');
  var vf={};((ve&&ve.assessments)||[]).forEach(function(a){(a.findings||[]).forEach(function(f){if(['closed','notacc'].indexOf(f.status||'open')>=0) return;var r=(f.ev||[]).length?(f.rating||'unk'):'unk';var x=vf[f.pid]=vf[f.pid]||{problems:0,concerns:0,items:[]};if(r==='problem') x.problems++;if(r==='concern') x.concerns++;if(f.title||f.text) x.items.push(String(f.title||f.text).slice(0,120));});});
@@ -1893,7 +1946,7 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
    open_risks:(p.risks||[]).filter(function(r){return (r.status||'open')!=='closed';}).slice(0,4).map(function(r){return r.text||r.title||'';}),
    assessment:vf[p.id]?vf[p.id].problems+' problems, '+vf[p.id].concerns+' concerns'+(vf[p.id].items.length?': '+vf[p.id].items.slice(0,3).join('; '):''):''};
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});
- var reqs=(ad.reqs||[]).map(function(r){var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var O=window.CorbelReady?CorbelReady.overall(r,C,byId,now):null;
+ var reqs=(ad.reqs||[]).filter(function(r){return !window.CorbelScope||CorbelScope.cluOk(CorbelCluster.pick(r.cluster,r.location));}).map(function(r){var C=window.CorbelDates?CorbelDates.capability(r,byId):{st:'unk'};var O=window.CorbelReady?CorbelReady.overall(r,C,byId,now):null;
   var o={requirement:r.name,location:r.location||'',cluster:window.CorbelReady?CorbelReady.clusterOf(r):'',need_date:fm(r.need),priority:r.tier||'',command_rank:r.rank||'',if_late:r.consequence||'',lead_service:r.lead||'',effect:r.effect||'',
    projects:(r.links||[]).map(function(l){var q=byId(l.pid);return (q?q.name:'unnamed project')+' ('+(l.role==='supports'?'supports':'required')+')';}),
    construction_complete:C.cap?fd(C.cap)+(C.est?' (estimate)':''):'unknown',binding_project:C.bind?C.bind.p.name:'',
