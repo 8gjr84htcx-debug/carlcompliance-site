@@ -443,7 +443,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel168',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel169',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -612,7 +612,7 @@ window.Corbel1391=window.Corbel1391||(function(){
   const all=(P.prim||[]).filter(x=>String(x.item||'').trim());const tk=all.reduce((t,x)=>t+(has(x.cost_k)?N(x.cost_k):Math.round(N(x.qty)*N(x.unit)/1000)),0);
   return {none:true,n:all.length,total_k:tk,lines:all.map(x=>String(x.item).replace(/\s+/g,' ').trim()),why:'no block 9 line is named in the title or carries the block 6 category code '+(P.b&&P.b.catcode||''),label:'none – facility complex ('+all.length+' primary lines, $'+Math.round(tk).toLocaleString('en-US')+'K)'};}
  // A project with no 1391 says so, with the source the record was built from.
- function none(pid){const P=rec(pid);if(P&&P.lib&&P.lib.none) return P.lib.none;if(loaded(P)) return '';try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);if(!pp) return '';const f=(pp.funds||[]).map(l=>String(l.from||'')).filter(Boolean);
+ function none(pid){const P=rec(pid);if(P&&P.lib&&P.lib.none) return P.lib.none;if(loaded(P)) return '';try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);if(!pp) return '';if(pp.no1391_why) return 'No 1391 – '+pp.no1391_why;const f=(pp.funds||[]).map(l=>String(l.from||'')).filter(Boolean);
    if(f.some(x=>/MILCON|1391|J-?Book/i.test(x))) return '';if(f.length) return 'No 1391 – '+f[0];if(pp.srcref) return 'No 1391 – '+pp.srcref;}catch(e){}return '';}
  // Where the 1391 for a project is expected (budget-book page) when it has not been loaded yet.
  function expected(pid){try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);const f=pp&&(pp.funds||[]).map(l=>String(l.from||'')).filter(x=>/MILCON.*\.pdf/i.test(x)).sort().pop();return f||'';}catch(e){return '';}}
@@ -788,6 +788,8 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O)+(x.jadp?' · '+x.jadp:''),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate,locOwner:locOwner,leadFor:leadFor};})();
 </script>
+
+
 
 
 

@@ -443,7 +443,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel168',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel169',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -612,7 +612,7 @@ window.Corbel1391=window.Corbel1391||(function(){
   const all=(P.prim||[]).filter(x=>String(x.item||'').trim());const tk=all.reduce((t,x)=>t+(has(x.cost_k)?N(x.cost_k):Math.round(N(x.qty)*N(x.unit)/1000)),0);
   return {none:true,n:all.length,total_k:tk,lines:all.map(x=>String(x.item).replace(/\s+/g,' ').trim()),why:'no block 9 line is named in the title or carries the block 6 category code '+(P.b&&P.b.catcode||''),label:'none – facility complex ('+all.length+' primary lines, $'+Math.round(tk).toLocaleString('en-US')+'K)'};}
  // A project with no 1391 says so, with the source the record was built from.
- function none(pid){const P=rec(pid);if(P&&P.lib&&P.lib.none) return P.lib.none;if(loaded(P)) return '';try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);if(!pp) return '';const f=(pp.funds||[]).map(l=>String(l.from||'')).filter(Boolean);
+ function none(pid){const P=rec(pid);if(P&&P.lib&&P.lib.none) return P.lib.none;if(loaded(P)) return '';try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);if(!pp) return '';if(pp.no1391_why) return 'No 1391 – '+pp.no1391_why;const f=(pp.funds||[]).map(l=>String(l.from||'')).filter(Boolean);
    if(f.some(x=>/MILCON|1391|J-?Book/i.test(x))) return '';if(f.length) return 'No 1391 – '+f[0];if(pp.srcref) return 'No 1391 – '+pp.srcref;}catch(e){}return '';}
  // Where the 1391 for a project is expected (budget-book page) when it has not been loaded yet.
  function expected(pid){try{const pa=g('paula_project');const pp=pa&&(pa.projects||[]).find(x=>x.id===pid);const f=pp&&(pp.funds||[]).map(l=>String(l.from||'')).filter(x=>/MILCON.*\.pdf/i.test(x)).sort().pop();return f||'';}catch(e){return '';}}
@@ -967,6 +967,11 @@ function locMore(L){const e=esc;let h='';if(L.risk&&L.risk.text) h+='<div class=
  if(L.events&&L.events.length) h+=det('Events ('+L.events.length+')',L.events.map(x=>e(x.date)+' – '+e(x.text)+' <span style="color:'+(/^reported/.test(x.status)?'#8a6100':'#006300')+'">['+e(x.status)+']</span> <span style="color:#666">'+e(x.src)+'</span>').join('<br>'));
  if(L.laws&&L.laws.length) h+=det('Laws and bills',ul(L.laws));
  if(L.approvals&&L.approvals.length) h+=det('Agreements and approvals still needed',ul(L.approvals));
+ if(L.navy_numbers&&L.navy_numbers.length) h+=det('Navy project numbers (not projects) ('+L.navy_numbers.length+')',ul(L.navy_numbers)+(L.navy_orders?ul(L.navy_orders):'')+(L.navy_note?'<i>'+e(L.navy_note)+'</i>':''));
+ if(L.unassigned&&L.unassigned.length) h+=det('Unassigned scope ('+L.unassigned.length+')',ul(L.unassigned));
+ if(L.absorbed&&L.absorbed.length) h+=det('Absorbed records ('+L.absorbed.length+')',L.absorbed.map(x=>'<b>'+e(x.number)+' '+e(x.name)+'</b>: '+e(x.status)+'<br>'+e(x.link)+'<br><span style="color:#666">'+e(x.order)+'</span>').join('<br><br>'));
+ if(L.context&&L.context.length) h+=det('Context only, not DoD projects ('+L.context.length+')',ul(L.context));
+ if(L.search&&L.search.length) h+=det('Searched, nothing found ('+L.search.length+')',ul(L.search)+(L.search_note?'<i>'+e(L.search_note)+'</i>':''));
  if(L.unverified&&L.unverified.length) h+=det('Searched, not verified ('+L.unverified.length+')',ul(L.unverified)+(L.unverified_note?'<i>'+e(L.unverified_note)+'</i>':''));
  return h;}
 function locate(inst){const t=String(inst||'').toLowerCase();const k=Object.keys(INST).sort((a,b)=>b.length-a.length).find(k=>t.includes(k));return k?{k,g:INST[k]}:null;}
