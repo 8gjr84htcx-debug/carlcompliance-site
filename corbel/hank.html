@@ -52,6 +52,7 @@
   replace:function(pre,obj){var ops=[];Object.keys(MEM).forEach(function(k){if(k.indexOf(pre)===0&&!(k.slice(pre.length) in obj)) ops.push([k,null]);});Object.keys(obj).forEach(function(k){ops.push([pre+k,obj[k]]);});
    if(mode!=='idb'){ops.forEach(function(o){if(o[1]==null) r.call(ls,o[0]);else s.call(ls,o[0],o[1]);});return Promise.resolve();}
    var pr=chain.then(function(){return txWrite(ops);}).then(function(){ops.forEach(function(o){if(o[1]==null) delete MEM[o[0]];else MEM[o[0]]=o[1];dirty.delete(o[0]);});if(bc) try{bc.postMessage({reload:pre});}catch(e){}});chain=pr.catch(function(){});return pr;},
+  all:function(){var o={};STORE.keys('').forEach(function(k){o[k]=STORE.get(k);});return o;},
   mode:function(){return mode;},sizes:function(){var o={};for(var k in MEM){var m=k.match(/^pf:([^:]+):/),id=m?m[1]:'';o[id]=(o[id]||0)+MEM[k].length;}return o;},lastError:function(){return lastErr;},
   persisted:null,migrated:null};
  if(bc) bc.onmessage=function(e){var d=e.data||{};if(d.w) Object.keys(d.w).forEach(function(k){if(dirty.has(k)) return;var o=MEM[k];if(d.w[k]==null) delete MEM[k];else MEM[k]=d.w[k];
@@ -85,6 +86,8 @@
  SP.getItem=function(k){if(this!==ls) return g.call(this,k);return STORE.get(nk(k));};
  SP.setItem=function(k,v){if(this!==ls) return s.call(this,k,v);return STORE.set(nk(k),v);};
  SP.removeItem=function(k){if(this!==ls) return r.call(this,k);return STORE.del(nk(k));};
+ // localStorage.clear() empties everything Corbel holds in this browser: the settings and every record in the database (one transaction).
+ var c0=SP.clear;SP.clear=function(){if(this!==ls) return c0.call(this);c0.call(ls);if(mode!=='idb') return;var ks=Object.keys(MEM);MEM=Object.create(null);dirty=new Map();ks.forEach(function(k){dirty.set(k,null);});sched();};
 
  var NAMES={'':'My portfolio',test:'Test portfolio',ipac:'Indo-Pacific rehearsal'};var SEEDED={test:'test_portfolio.json',ipac:'ipac_portfolio.json'};
  function seed(id){return STORE.ready.then(function(){return fetch('/corbel/'+(SEEDED[id]||'test_portfolio.json'),{cache:'no-cache'});}).then(function(x){if(!x.ok) throw new Error('Portfolio data not found');return x.json();}).then(function(j){
@@ -440,7 +443,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
    so a portfolio reset never clears it. Never written to a project record, never sent to the AI or a server. */
 (function(){
  if(window.CorbelIssues) return;
- var BUILD='corbel167',KEY='corbel_issues',CAP=200,ERRS=[];
+ var BUILD='corbel168',KEY='corbel_issues',CAP=200,ERRS=[];
  window.addEventListener('error',function(e){ERRS.push({at:new Date().toISOString(),msg:String((e&&e.message)||e),where:(e&&e.filename?String(e.filename).split('/').pop()+':'+e.lineno:'')});if(ERRS.length>5) ERRS.shift();});
  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;ERRS.push({at:new Date().toISOString(),msg:'Unhandled: '+String((r&&r.message)||r),where:''});if(ERRS.length>5) ERRS.shift();});
  var LS=window.localStorage,G=Storage.prototype.getItem,S=Storage.prototype.setItem;
@@ -785,6 +788,8 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O)+(x.jadp?' · '+x.jadp:''),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate,locOwner:locOwner,leadFor:leadFor};})();
 </script>
+
+
 
 
 
