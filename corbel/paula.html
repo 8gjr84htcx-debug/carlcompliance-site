@@ -3053,7 +3053,7 @@ function vAct(){const v=$('#view');const B=ACTS?ACTS.books:[];const yr=y=>'FY'+S
 // Indo-Pacific MILCON is mostly awarded as task orders under NAVFAC/USACE multiple award construction contracts (MACCs).
 // A project is matched to its task order, never to the MACC base award; base awards are listed as contract vehicles.
 // A-E design orders (NAICS 541330) become a design milestone; a design-build order counts as the construction award.
-const ENACT={2022:'2022-03-15',2023:'2022-12-29',2024:'2024-03-09',2025:'2025-03-15',2026:'2025-11-12'};
+const ENACT={2019:'2018-09-21',2020:'2019-12-20',2021:'2020-12-27',2022:'2022-03-15',2023:'2022-12-29',2024:'2024-03-09',2025:'2025-03-15',2026:'2025-11-12'};
 const RECON_ENACT='2025-07-04';
 const AW_LOC=[{country:'USA',state:'HI'},{country:'USA',state:'GU'},{country:'USA',state:'MP'},{country:'JPN'},{country:'KOR'},{country:'AUS'},{country:'PHL'},{country:'PLW'},{country:'FSM'},{country:'MHL'},{country:'UMI'}];
 const AW_CTRY={HI:'Hawaii',GU:'Guam',MP:'Northern Mariana Islands',JPN:'Japan',KOR:'Korea',AUS:'Australia',PHL:'Philippines',PLW:'Palau',FSM:'Micronesia',MHL:'Marshall Islands',UMI:'Wake Island'};
@@ -3108,7 +3108,9 @@ function awMatch(){if(!AW) return;const PJ=P.projects.map(p=>({p,nums:awNums(p),
  AW.items.forEach(a=>{delete a.pid;a.cands=[];a.how='';a.kind=awKind(a.naics,a.desc);const dc=DEC[a.piid]||{};a.hold=dc.hold||'';
   // test 1: the project number in the award description (same country)
   // a Navy P-number is unique only per installation: it also needs the installation, or a known place (the description's first, then USAspending's) in the same island group
-  let H=PJ.filter(x=>awCtryOk(x.p,a)&&x.nums.some(re=>re.test(a.desc))&&(!/^P-?\d{2,4}[A-Z]?$/i.test(String(x.p.number||'').replace(/\s/g,''))||awInstHit(x.p,a)||awDescPlaces(a.desc).length>0||!!awPlace(a)));if(H.length){a.cands=H.map(x=>x.p.id);a.how='project number';}
+  let H=PJ.filter(x=>awCtryOk(x.p,a)&&x.nums.some(re=>re.test(a.desc))&&(!/^P-?\d{2,4}[A-Z]?$/i.test(String(x.p.number||'').replace(/\s/g,''))||awInstHit(x.p,a)||awDescPlaces(a.desc).length>0||!!awPlace(a)));// the same project number on two projects (a Navy P-number repeats across installations): keep the one at the order's installation, then the one whose fiscal year the order names
+  if(H.length>1&&new Set(H.map(x=>String(x.p.number||'').replace(/[-\s]/g,'').toUpperCase())).size===1){const Hi=H.filter(x=>awInstHit(x.p,a));if(Hi.length) H=Hi;if(H.length>1){const fy=(String(a.desc).match(/\bFY ?(\d\d)\b/i)||[])[1];const Hf=fy?H.filter(x=>String(x.p.fy||'').slice(-2)===fy):[];if(Hf.length) H=Hf;}}
+  if(H.length){a.cands=H.map(x=>x.p.id);a.how='project number';}
   // test 2: the solicitation number recorded on the project
   if(!H.length&&a.sol){H=PJ.filter(x=>x.p.solicitation&&String(x.p.solicitation.number||'').replace(/\W/g,'').toUpperCase()===a.sol.replace(/\W/g,'').toUpperCase());if(H.length){a.cands=H.map(x=>x.p.id);a.how='solicitation number';}}
   // test 3: the project's title words and its installation both in the description
@@ -3378,7 +3380,7 @@ function ipDoc(pp){const d=pp.doc;const srcOf=ids=>[...new Set((ids||[]).map(i=>
  return cdDoc(d.title||'Issue paper',[b]);}
 
 // ================= ACTIONS: stakeholder and action register =================
-const ORG0=[['JPMO','Program office'],['INDOPACOM J4','Combatant command'],['OSD','Office of the Secretary of Defense'],['HAF/A4C','Air Force'],['OPNAV N4','Navy'],['HQMC I&L','Marine Corps'],['HQDA DCS G-9','Army'],['NAVFAC Pacific','Design and construction agent'],['NAVFAC Marianas','Design and construction agent (Guam and CNMI)'],['NAVFAC Far East','Design and construction agent (Japan)'],['USACE Japan District','Design and construction agent'],['USACE Honolulu District','Design and construction agent'],['Joint Region Marianas','Installation management'],['36 CES','Installation civil engineer (Andersen AFB)'],['36 WG','Installation or wing'],['36 MXG','Maintenance group'],['NBG Public Works','Installation public works (Naval Base Guam)'],['INDOPACOM J44','Combatant command engineering'],['USACE Pacific Ocean Division','Design and construction agent'],['AFCEC','Design and construction agent'],['Installation','Installation or wing'],['Host nation','Host nation'],['Congressional defense committees','Congress']];
+const ORG0=[['JPMO','Program office'],['INDOPACOM J4','Combatant command'],['OSD','Office of the Secretary of Defense'],['HAF/A4C','Air Force'],['OPNAV N4','Navy'],['HQMC I&L','Marine Corps'],['HQDA DCS G-9','Army'],['NAVFAC Pacific','Design and construction agent'],['NAVFAC Marianas','Design and construction agent (Guam and CNMI)'],['NAVFAC Far East','Design and construction agent (Japan)'],['USACE Japan District','Design and construction agent'],['USACE Honolulu District','Design and construction agent'],['Joint Region Marianas','Installation management'],['36 CES','Installation civil engineer (Andersen AFB)'],['36 WG','Installation or wing'],['36 MXG','Maintenance group'],['NBG Public Works','Installation public works (Naval Base Guam)'],['INDOPACOM J4','Combatant command engineering'],['USACE Pacific Ocean Division','Design and construction agent'],['AFCEC','Design and construction agent'],['Installation','Installation or wing'],['Host nation','Host nation'],['Congressional defense committees','Congress']];
 const KIND=[['decision','Decision'],['action','Action'],['ask','Request for information'],['tasker','Tasker']];
 function REG(){if(!P.reg) P.reg={orgs:ORG0.map(([n,t])=>({id:uid(),name:n,type:t,poc:'',role:'',email:''})),items:[],dismissed:[]};
  // organizations added to the standard list since this register was made are added once
