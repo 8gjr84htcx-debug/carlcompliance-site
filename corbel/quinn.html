@@ -834,6 +834,47 @@ function statusHTML(rows,asOf){if(!rows.length) return '';var by=function(s){ret
   cdP('Status follows the latest known of the three dates. Construction complete is the latest required project. Infrastructure available waits on utilities and the infrastructure questions; capability available waits on every question. "Not before" is the latest date already on record while questions are open. Late is any day past the need date; at risk is less than '+margin()+' months to spare. Unknown is never shown as ready, and the operating command declares each capability available.','margin:6pt 0 10pt;font-size:8pt;color:'+CD.mute);}
 function statusSlide(rows){return rows.map(function(x){var C=x.C;return [x.r.name+' – '+label(x.O)+(x.jadp?' · '+x.jadp:''),fdx(x.r.need)||'–',x.cons?fdx(x.cons)+(C.gap>0?' ('+C.gap+' mo late)':C.gap<0?' ('+(-C.gap)+' mo early)':''):'–',dateText(x.O,'infra').t,dateText(x.O,'cap').t,x.hold.slice(0,2).join('; ')||'Nothing recorded'];});}
 window.CorbelReady={milestones:milestones,confirmOnly:confirmOnly,MSN:MSN,owner:owner,ownerDefault:ownerDefault,clusterOf:clusterOf,ROLES:ROLES,overall:overall,label:label,dateText:dateText,projInfra:projInfra,STL:STL,statusRows:statusRows,statusHTML:statusHTML,statusSlide:statusSlide,verify:verify,hankReady:hankReady,LIB:LIB,LEADMO:LEADMO,sets:sets,qs:qs,ans:ans,askBy:askBy,evaluate:evaluate,locOwner:locOwner,leadFor:leadFor};})();
+
+/* CorbelDeps – the shared record of outside dependencies (Dec 2026).
+   Each dependency is held once in the shared project record (milcon_store.deps) and linked to every project it affects (pids)
+   and to ADAM locations (locs). Every field is filled or carries a reason (why); every fact carries a source (src).
+   Changing a dependency once changes it for every linked project, because the projects only point to it. */
+(function(){if(window.CorbelDeps) return;
+var TYPES=[['agreement','Agreement'],['environmental','Environmental'],['land','Land'],['legislation','Legislation'],['funding','Funding'],['other agency','Other agency']];
+var STATES=[['open','Open'],['risk','At risk'],['met','Met'],['moot','No longer needed']];
+var FL={title:'Title',type:'Type',party:'Outside party',status:'Status',reported:'Reported',need:'Date needed',expect:'Date expected',pids:'Projects affected',checked:'Last checked',hist:'History',note:'Note'};
+function store(){try{return JSON.parse(localStorage.getItem('milcon_store')||'null')||{};}catch(e){return {};}}
+function all(){var d=store().deps;return Array.isArray(d)?d:[];}
+function get(id){return all().find(function(x){return x.id===id;})||null;}
+function forProject(pid){return all().filter(function(x){return (x.pids||[]).indexOf(pid)>=0;});}
+function forLoc(k){k=String(k||'').toLowerCase();return all().filter(function(x){return (x.locs||[]).some(function(l){return String(l).toLowerCase()===k;});});}
+function stateName(s){return (STATES.find(function(x){return x[0]===s;})||STATES[0])[1];}
+function typeName(t){return (TYPES.find(function(x){return x[0]===t;})||[t,t||'Not set'])[1];}
+// one change, made once in the shared record; returns the changed dependency
+function set(id,patch,by){var s=store();if(!Array.isArray(s.deps)) return null;var d=s.deps.find(function(x){return x.id===id;});if(!d) return null;
+ var day=new Date().toLocaleDateString('en-CA');
+ Object.keys(patch||{}).forEach(function(k){if(['id','pids','locs'].indexOf(k)>=0) return;d.log=d.log||[];d.log.push({at:day,field:k,was:d[k],now:patch[k],by:by||''});d[k]=patch[k];d.src=d.src||{};d.src[k]='Changed '+day+(by?' by '+by:'')+' (entered in Corbel)';if(d.why) delete d.why[k];});
+ d.checked=day;try{localStorage.setItem('milcon_store',JSON.stringify(s));}catch(e){return null;}return d;}
+function fmtDate(v){v=String(v||'');var M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];var m=v.match(/^(\d{4})-(\d\d)(?:-(\d\d))?$/);if(!m) return v;return (m[3]?(+m[3])+' ':'')+M[+m[2]-1]+' '+m[1];}
+// "[dep:id]" in any text (the decisions field) becomes the dependency's title and its current state
+function expand(t){return String(t==null?'':t).replace(/\[dep:([\w-]+)\]/g,function(_,id){var d=get(id);return d?'“'+d.title+'” ('+stateName(d.state).toLowerCase()+')':'(dependency '+id+' not found)';});}
+function val(d,k,pname){var v=d[k];if(k==='pids') return (v||[]).map(pname||function(x){return x;}).join(', ');if(k==='type') return typeName(v);if(k==='need'||k==='expect'||k==='checked') return fmtDate(v);return v==null?'':String(v);}
+// a table of dependencies: every field shows its value and source, or the reason it is blank
+function table(L,esc,pname,opts){opts=opts||{};if(!L.length) return '';var e=esc||function(x){return String(x);};
+ return L.map(function(d){var rows=['type','party','status','reported','need','expect','pids','hist','note','checked'].filter(function(k){return k!=='reported'&&k!=='hist'&&k!=='note'||d[k];}).map(function(k){var v=val(d,k,pname);var src=['type','pids','checked'].indexOf(k)>=0?'':((d.src||{})[k]||'');var why=(d.why||{})[k]||'';
+   return '<tr><th style="white-space:nowrap;text-align:left;vertical-align:top">'+e(FL[k])+'</th><td>'+(v?e(v):'<i>'+e(why||'No reason recorded')+'</i>')+(v&&src?'<div style="color:#666;font-size:11.5px">'+e(src)+'</div>':'')+'</td></tr>';}).join('');
+  return '<div class="dep" data-dep="'+e(d.id)+'" style="border:1px solid #d6dde0;border-radius:6px;padding:8px 10px;margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>'+e(d.title)+'</b>'+
+   (opts.edit?'<select data-depstate="'+e(d.id)+'">'+STATES.map(function(s){return '<option value="'+s[0]+'"'+(s[0]===d.state?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select>':'<span class="small">'+e(stateName(d.state))+'</span>')+'</div>'+
+   ((d.src||{}).title?'<div style="color:#666;font-size:11.5px">'+e(d.src.title)+'</div>':'')+'<table class="ptable" style="margin-top:4px"><tbody>'+rows+'</tbody></table></div>';}).join('');}
+// the compact list: one row per dependency, the full record (every field, its source or its reason) one click away
+function list(L,esc,pname,opts){opts=opts||{};if(!L.length) return '';var e=esc||function(x){return String(x);};
+ return '<table class="ptable"><thead><tr><th>Dependency</th><th>Type</th><th>Outside party</th><th>Status</th><th>Needed</th><th>Expected</th><th>Projects</th></tr></thead><tbody>'+L.map(function(d){
+  var dt=function(k){return d[k]?e(fmtDate(d[k])):'<i title="'+e((d.why||{})[k]||'')+'">none public</i>';};
+  return '<tr data-dep="'+e(d.id)+'"><td><b>'+e(d.title)+'</b><details><summary class="small">Status, sources and reasons</summary>'+table([d],e,pname)+'</details></td><td>'+e(typeName(d.type))+'</td><td>'+e(d.party||'')+'</td><td>'+
+   (opts.edit?'<select data-depstate="'+e(d.id)+'">'+STATES.map(function(s){return '<option value="'+s[0]+'"'+(s[0]===d.state?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select>':e(stateName(d.state)))+'</td><td>'+dt('need')+'</td><td>'+dt('expect')+'</td><td>'+e((d.pids||[]).map(pname||function(x){return x;}).join(', '))+'</td></tr>';}).join('')+'</tbody></table>';}
+function bind(root,by,after){(root||document).querySelectorAll('[data-depstate]').forEach(function(el){el.onchange=function(){set(el.dataset.depstate,{state:el.value},by);if(after) after();};});}
+window.CorbelDeps={TYPES:TYPES,STATES:STATES,FL:FL,all:all,get:get,forProject:forProject,forLoc:forLoc,set:set,expand:expand,table:table,list:list,bind:bind,stateName:stateName,typeName:typeName,fmtDate:fmtDate};
+})();
 </script>
 
 
