@@ -15,7 +15,8 @@
  var SHARED={corbel_role:1,corbel_issues:1,corbel_portfolio:1,carl_ai_base:1,carl_ai_admin:1,paula_layout:1,corbel_clusters:1,corbel_scope:1};// carl_ai_cache stays with its portfolio, so test answers never reach real work
  // Small settings that stay in localStorage: the active portfolio, the role, the AI connection, layout, the cluster table, the store marker.
  var LOCAL={corbel_portfolio:1,corbel_role:1,carl_ai_base:1,carl_ai_admin:1,paula_layout:1,corbel_clusters:1,corbel_scope:1,corbel_idb:1};
- function cur(){try{return g.call(ls,'corbel_portfolio')||'';}catch(e){return '';}}
+ // corbel179: with no stored choice, Corbel opens on the Indo-Pacific rehearsal; choosing My portfolio stores 'me'. A stored choice always wins.
+ function cur(){var v=null;try{v=g.call(ls,'corbel_portfolio');}catch(e){return 'ipac';}return v==null||v===''?'ipac':v==='me'?'':v;}
  function nk(k){var c=cur();k=String(k);return c&&!SHARED[k]&&k.indexOf('pf:')!==0?'pf:'+c+':'+k:k;}
  function local(full){return full.indexOf('pf:')!==0&&!!LOCAL[full];}
 
@@ -93,7 +94,7 @@
  function seed(id){return STORE.ready.then(function(){return fetch('/corbel/'+(SEEDED[id]||'test_portfolio.json'),{cache:'no-cache'});}).then(function(x){if(!x.ok) throw new Error('Portfolio data not found');return x.json();}).then(function(j){
    var o={};Object.keys(j.keys||{}).forEach(function(k){o[k]=typeof j.keys[k]==='string'?j.keys[k]:JSON.stringify(j.keys[k]);});o.corbel_seeded=j.version||'1';return STORE.replace('pf:'+id+':',o);});}
  window.CorbelPF={cur:cur,name:function(){return NAMES[cur()]||cur();},names:NAMES,
-  use:function(id){id=id||'';var go=function(){if(id) s.call(ls,'corbel_portfolio',id);else r.call(ls,'corbel_portfolio');};
+  use:function(id){id=id||'';var go=function(){s.call(ls,'corbel_portfolio',id||'me');};
    return STORE.ready.then(function(){if(SEEDED[id]&&!STORE.get('pf:'+id+':corbel_seeded')) return seed(id).then(go);go();});},
   reset:function(id){return seed(id||'test');},
   // One file holding every Corbel tool's data for the current portfolio, and the way back.
@@ -455,7 +456,7 @@ window.CorbelDeToolDeep=window.CorbelDeToolDeep||function(x){const f=window.Corb
  function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
  function pad(n){return (n<10?'0':'')+n;}
  function local(d){d=d||new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());}
- function pf(){var c='';try{c=G.call(LS,'corbel_portfolio')||'';}catch(e){}return c==='test'?'Test':c==='ipac'?'IPAC':c?c:'Real';}
+ function pf(){var c=(window.CorbelPF&&CorbelPF.cur)?CorbelPF.cur():'';return c==='test'?'Test':c==='ipac'?'IPAC':c?c:'Real';}
  function job(){var h=document.querySelector('h1');if(!h) return 'Home';var t='';for(var i=0;i<h.childNodes.length;i++){var n=h.childNodes[i];if(n.nodeType===3) t+=n.textContent;else break;}t=t.trim();return t||'Home';}
  function jobOnly(t){return String(t||'').replace(/\s+–\s+[A-Z]{3,}$/,'');}
  function page(){var b=document.querySelector('#steps button.on, #steps .on, nav .on, .tabs .on');var t=b?(b.innerText||b.textContent||''):'';t=t.replace(/^\s*\d+\s*/,'').replace(/\s+\d+!?\s*$/,'').replace(/✓/g,'').replace(/\s+/g,' ').trim();
@@ -876,6 +877,8 @@ function bind(root,by,after){(root||document).querySelectorAll('[data-depstate]'
 window.CorbelDeps={TYPES:TYPES,STATES:STATES,FL:FL,all:all,get:get,forProject:forProject,forLoc:forLoc,set:set,expand:expand,table:table,list:list,bind:bind,stateName:stateName,typeName:typeName,fmtDate:fmtDate};
 })();
 </script>
+
+
 
 
 
@@ -1993,7 +1996,7 @@ function facts(){var P=projects(),byId=function(id){return P.find(function(p){re
    if(R.pastU) o.past_milestone_still_unanswered=R.pastU.length+(R.pastU.length?' ('+R.pastU.map(function(q){return q.q;}).slice(0,6).join('; ')+')':'');
    if(V.started){o.verified_at_handover=V.n+' of '+V.total+' verified present with evidence (or not applicable)'+(V.no.length?'; not present: '+V.no.map(function(q){return q.id+' '+q.q;}).join('; '):'');}}
   Object.keys(o).forEach(function(k){if(o[k]===''||(Array.isArray(o[k])&&!o[k].length)) delete o[k];});return o;});
- var pf='';try{pf=localStorage.getItem('corbel_portfolio')||'';}catch(e){}
+ var pf='';try{pf=(window.CorbelPF&&CorbelPF.cur)?(CorbelPF.cur()||'my portfolio'):(localStorage.getItem('corbel_portfolio')||'');}catch(e){}
  return {as_of:fd(now),portfolio:pf||'current',requirements:reqs,projects:projs};}
 var SYS=['You answer questions about a MILCON posture portfolio for an analyst who advises the Joint Posture Management Office (JPMO) at U.S. Indo-Pacific Command. JPMO plans, synchronizes and facilitates the posture construction program so projects deliver the joint effects and timelines in the Theater Posture Plan. It coordinates, analyzes, advises and reports; it does not direct the services, the construction agents or host nations, and it approves nothing.',
  'Think capability first. A finished building is not a finished capability. Keep three dates apart: construction complete, infrastructure available (power, fuel, water, roads, communications and access in place), and capability available (the force can actually operate). The latest required project sets construction complete; open readiness questions keep the other two unknown. Unknown is never ready.',
