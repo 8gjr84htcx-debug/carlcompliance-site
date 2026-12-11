@@ -130,7 +130,11 @@
   ql.forEach(function(f){try{typeof f==='function'?f.call(window,ev('load')):f.handleEvent(ev('load'));}catch(e){setTimeout(function(){throw e;});}});
   if(window.onload&&window.onload!==ol) try{window.onload(ev('load'));}catch(e){setTimeout(function(){throw e;});}
   window.__corbelReady=true;try{window.dispatchEvent(new Event('corbel-ready'));}catch(e){}}
- Promise.all([STORE.ready,loaded()]).then(function(a){if(!a[0]) return;band();runPage();});
+ // corbel180: opening on the rehearsal by default in a browser that has never loaded it loads its starting data first, exactly as choosing it on
+ // the home page does. Only when nothing is stored for the choice and IPAC has no data here; My portfolio and Test are never touched.
+ // corbel180: a browser that has never held any IPAC data loads IPAC's starting data the first time IPAC opens by default. Any IPAC key at all (even without the seeded marker) means data exists, so nothing is replaced.
+ function firstIpac(){var v=null;try{v=g.call(ls,'corbel_portfolio');}catch(e){}if((v==null||v==='')&&!STORE.keys('pf:ipac:').length){var sl=document.getElementById('pfsel');if(sl) sl.disabled=true;var on=function(){if(sl) sl.disabled=false;};return seed('ipac').then(on,function(e){on();try{console.warn('Corbel: IPAC starting data not loaded –',e&&e.message);}catch(x){}});}}
+ Promise.all([STORE.ready,loaded()]).then(function(a){if(!a[0]) return;return Promise.resolve(firstIpac()).then(function(){band();runPage();});});
  window.addEventListener('pagehide',function(){if(dirty.size) flush();});
  // Account strip on every Corbel page: who is signed in, the switch to CARL (only for someone who has both), and Sign out.
  // The door answers /corbel/_me only for a signed-in person; anywhere else (a saved copy, the local test server) nothing shows.
@@ -877,6 +881,10 @@ function bind(root,by,after){(root||document).querySelectorAll('[data-depstate]'
 window.CorbelDeps={TYPES:TYPES,STATES:STATES,FL:FL,all:all,get:get,forProject:forProject,forLoc:forLoc,set:set,expand:expand,table:table,list:list,bind:bind,stateName:stateName,typeName:typeName,fmtDate:fmtDate};
 })();
 </script>
+
+
+
+
 
 
 
